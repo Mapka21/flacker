@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import com.marco.audiopro.data.CustomCovers
@@ -30,6 +31,7 @@ import com.marco.audiopro.ui.components.volumeWheel
 import com.marco.audiopro.ui.theme.Fonts
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -58,6 +60,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -115,8 +118,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavBackStackEntry
@@ -159,6 +166,7 @@ import com.marco.audiopro.ui.screens.AppleBar
 import com.marco.audiopro.ui.theme.Display
 import com.marco.audiopro.ui.theme.Hifi
 import com.marco.audiopro.ui.theme.Mono
+import kotlin.math.roundToInt
 
 /** Paneles flotantes de la PC: vidrio oscuro con esquinas grandes. */
 private val PanelShape = RoundedCornerShape(26.dp)
@@ -289,32 +297,44 @@ private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
     var creating by remember { mutableStateOf(false) }
     if (creating) NewPlaylistFlow(nav) { creating = false }
 
+    val sections = listOf(
+        "Explorar" to listOf(
+            SidebarLink(Icons.Default.Home, "Inicio", dest.isIn(HomeRoute::class)) { nav.openTab(HomeRoute) },
+            SidebarLink(Icons.Default.Explore, "Descubrir", dest.isIn(DiscoverRoute::class)) { nav.openTab(DiscoverRoute) },
+            SidebarLink(Icons.Default.Radio, "Radio", dest.isIn(RadioRoute::class)) { nav.openTab(RadioRoute()) },
+        ),
+        "Biblioteca" to listOf(
+            SidebarLink(Icons.Default.Album, "Álbumes", libTab == 0) { nav.openLibrary(0) },
+            SidebarLink(Icons.Default.Person, "Artistas", libTab == 1) { nav.openLibrary(1) },
+            SidebarLink(Icons.Default.Category, "Géneros", dest.isIn(GenresRoute::class) || dest.isIn(GenreRoute::class)) { nav.openTab(GenresRoute) },
+            SidebarLink(Icons.Default.MusicNote, "Canciones", libTab == 2) { nav.openLibrary(2) },
+        ),
+        "Mi música" to buildList {
+            add(SidebarLink(Icons.Default.Favorite, "Me gusta", dest.isIn(LikedRoute::class)) { nav.openTab(LikedRoute) })
+            add(SidebarLink(Icons.Default.LibraryMusic, "Playlists", libTab == 3) { nav.openLibrary(3) })
+            if (c.downloads != null) {
+                add(SidebarLink(Icons.Default.DownloadForOffline, "Descargas", dest.isIn(DownloadsRoute::class)) { nav.openTab(DownloadsRoute) })
+            }
+        },
+    )
+
     Column(Modifier.width(236.dp).fillMaxHeight().panel().padding(vertical = 22.dp)) {
         // El logo también sirve para arrastrar la ventana.
-        FlackerLogo(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 14.dp).windowDragArea())
-        // Sólo música: Last.fm, ecualizador, arreglar metadatos y ajustes viven en el menú de tu avatar.
-        SidebarItem(Icons.Default.Home, "Inicio", dest.isIn(HomeRoute::class)) { nav.openTab(HomeRoute) }
-        SidebarItem(Icons.Default.Explore, "Descubrir", dest.isIn(DiscoverRoute::class)) { nav.openTab(DiscoverRoute) }
-        SidebarItem(Icons.Default.Radio, "Radio", dest.isIn(RadioRoute::class)) { nav.openTab(RadioRoute()) }
-        SectionLabel("Biblioteca")
-        SidebarItem(Icons.Default.Album, "Álbumes", libTab == 0) { nav.openLibrary(0) }
-        SidebarItem(Icons.Default.Person, "Artistas", libTab == 1) { nav.openLibrary(1) }
-        SidebarItem(Icons.Default.Category, "Géneros", dest.isIn(GenresRoute::class) || dest.isIn(GenreRoute::class)) { nav.openTab(GenresRoute) }
-        SidebarItem(Icons.Default.MusicNote, "Canciones", libTab == 2) { nav.openLibrary(2) }
-        SidebarItem(Icons.Default.Favorite, "Me gusta", dest.isIn(LikedRoute::class)) { nav.openTab(LikedRoute) }
-        SidebarItem(Icons.Default.LibraryMusic, "Playlists", libTab == 3) { nav.openLibrary(3) }
-        if (c.downloads != null) SidebarItem(Icons.Default.DownloadForOffline, "Descargas", dest.isIn(DownloadsRoute::class)) { nav.openTab(DownloadsRoute) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionLabel("Tus playlists") }
-            Tip("Nueva playlist") {
-                Box(
-                    Modifier.padding(end = 18.dp, top = 14.dp).size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
-                        .bouncyClick { creating = true },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Add, "Nueva playlist", tint = Hifi.TextDim, modifier = Modifier.size(16.dp)) }
-            }
-        }
+        FlackerLogo(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp).windowDragArea())
         LazyColumn(Modifier.weight(1f)) {
+            item { SidebarNavigation(sections) }
+            item {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel("Tus playlists", Modifier.weight(1f))
+                    Tip("Nueva playlist") {
+                        Box(
+                            Modifier.padding(end = 18.dp).size(26.dp).clip(CircleShape).background(Hifi.Glass)
+                                .bouncyClick { creating = true },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Default.Add, "Nueva playlist", tint = Hifi.TextDim, modifier = Modifier.size(16.dp)) }
+                    }
+                }
+            }
             items(lists, key = { it.id }) { p ->
                 val sel = dest.isIn(PlaylistRoute::class) && runCatching { entry?.toRoute<PlaylistRoute>()?.id }.getOrNull() == p.id
                 Row(
@@ -331,33 +351,81 @@ private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
     }
 }
 
+private val SidebarHeadingHeight = 30.dp
+private val SidebarRowHeight = 36.dp
+private val SidebarItemShape = RoundedCornerShape(12.dp)
+
+private data class SidebarLink(val icon: ImageVector, val label: String, val selected: Boolean, val onClick: () -> Unit)
+
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text, style = Mono.copy(color = Hifi.TextFaint, fontSize = 11.5.sp, letterSpacing = 0.2.sp), modifier = Modifier.padding(start = 24.dp, top = 22.dp, bottom = 6.dp))
+private fun SidebarNavigation(sections: List<Pair<String, List<SidebarLink>>>) {
+    val density = LocalDensity.current
+    val selectedGroup = sections.indexOfFirst { (_, links) -> links.any { it.selected } }
+    val selectedOffset = sections.getOrNull(selectedGroup)?.let { (_, links) ->
+        val previousRows = sections.take(selectedGroup).sumOf { it.second.size }
+        val selectedRow = previousRows + links.indexOfFirst { it.selected }
+        with(density) {
+            (SidebarHeadingHeight.roundToPx() * (selectedGroup + 1) + SidebarRowHeight.roundToPx() * selectedRow).toFloat()
+        }
+    }
+    val indicatorY = remember { Animatable(selectedOffset ?: 0f) }
+    LaunchedEffect(selectedOffset) {
+        if (selectedOffset != null) indicatorY.animateTo(selectedOffset, spring(dampingRatio = 0.88f, stiffness = 440f))
+    }
+    val indicatorAlpha by animateFloatAsState(if (selectedOffset == null) 0f else 1f, tween(140), label = "sidebarIndicator")
+
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.offset { IntOffset(0, indicatorY.value.roundToInt()) }
+                .fillMaxWidth().height(SidebarRowHeight)
+                .padding(horizontal = 10.dp, vertical = 1.dp)
+                .graphicsLayer { alpha = indicatorAlpha }
+                .glass(SidebarItemShape, Hifi.Accent.copy(alpha = 0.16f)),
+        )
+        Column {
+            sections.forEach { (title, links) ->
+                SectionLabel(title)
+                links.forEach { SidebarItem(it) }
+            }
+        }
+    }
 }
 
 @Composable
-private fun SidebarItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.height(SidebarHeadingHeight).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) {
+        Text(
+            text,
+            style = Mono.copy(color = Hifi.OnArt, fontSize = 11.5.sp, letterSpacing = 0.4.sp),
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
+@Composable
+private fun SidebarItem(link: SidebarLink) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    val color by animateColorAsState(if (selected) Hifi.Accent else if (hovered) Hifi.Text else Hifi.TextDim, tween(160), label = "side")
+    val color by animateColorAsState(if (link.selected) Hifi.Accent else if (hovered) Hifi.Text else Hifi.OnArt, tween(160), label = "side")
     val bg by animateColorAsState(
-        when { selected -> Color.White.copy(alpha = 0.09f); hovered -> Color.White.copy(alpha = 0.05f); else -> Color.Transparent }, tween(160), label = "sideBg",
+        if (hovered && !link.selected) Hifi.Glass else Color.Transparent, tween(160), label = "sideBg",
     )
     Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 1.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().height(SidebarRowHeight)
+            .padding(horizontal = 10.dp, vertical = 1.dp)
+            .clip(SidebarItemShape)
             .background(bg)
             .hoverable(hover)
-            .bouncyClick(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .semantics { selected = link.selected }
+            .bouncyClick(onClick = link.onClick)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(19.dp))
+        Icon(link.icon, null, tint = color, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(13.dp))
         Text(
-            label, color = if (selected || hovered) Hifi.Text else Hifi.TextDim, fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            link.label, color = if (link.selected || hovered) Hifi.Text else Hifi.OnArt, fontSize = 14.sp,
+            fontWeight = if (link.selected) FontWeight.SemiBold else FontWeight.Medium,
         )
     }
 }
