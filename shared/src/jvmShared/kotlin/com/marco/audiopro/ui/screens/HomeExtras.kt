@@ -257,7 +257,7 @@ fun UnheardPanel(albums: List<Album>, columns: Int, nav: NavController, onPlay: 
 }
 
 /** Días seguidos escuchando, contando hacia atrás desde hoy (si hoy aún no, desde ayer). */
-private fun streak(daily: IntArray): Int {
+internal fun streak(daily: IntArray): Int {
     var i = daily.lastIndex
     if (daily[i] == 0) i--
     var n = 0

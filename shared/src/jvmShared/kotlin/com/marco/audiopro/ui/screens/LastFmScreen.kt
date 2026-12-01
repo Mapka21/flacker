@@ -1,6 +1,12 @@
 package com.marco.audiopro.ui.screens
 
 import com.marco.audiopro.ui.components.textInput
+import com.marco.audiopro.ui.components.rememberCountUp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -213,20 +219,28 @@ private fun Dashboard(user: String, key: String, nav: NavController, onEdit: () 
             is Load.Ok -> {
                 val data = d.value
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-                    item { Hero(data, wide, onOpen = { data.user.url?.let(uri::openUri) }, onRefresh = { refresh++ }, onEdit = onEdit) }
-                    item { Stats(data, wide) }
+                    item { Box(Modifier.enter(0)) { Hero(data, wide, onOpen = { data.user.url?.let(uri::openUri) }, onRefresh = { refresh++ }, onEdit = onEdit) } }
+                    item { Box(Modifier.enter(1)) { Stats(data, wide) } }
                     data.recent.firstOrNull { it.time == null }?.let { np -> item { NowPlayingCard(np) { scope.openTrack(c, nav, np.title, np.artist) } } }
-                    item { ListeningCharts(data, wide) }
+                    item { Column(Modifier.enter(2)) { ListeningCharts(data, wide) } }
                     item {
                         SectionHeader("Tus tops")
                         ArrowRow(contentPadding = PaddingValues(horizontal = 16.dp), spacing = 8.dp, arrowsOffset = 0.dp) {
                             items(LfPeriod.entries.toList(), key = { it.name }) { p -> GlassChip(p.label, p == period) { period = p } }
                         }
                     }
-                    when (val t = tops.state.value) {
-                        is Load.Ok -> item { Tops(t.value, period, wide, nav) }
-                        is Load.Err -> item { Text(t.message, color = Hifi.LedRed, modifier = Modifier.padding(20.dp)) }
-                        else -> item { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Hifi.Accent, strokeWidth = 2.dp) } }
+                    // Al cambiar de periodo los tops se desvanecen y llegan los nuevos (con sus barras creciendo).
+                    item {
+                        AnimatedContent(
+                            tops.state.value, label = "tops",
+                            transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 12 }) togetherWith fadeOut(tween(160)) },
+                        ) { t ->
+                            when (t) {
+                                is Load.Ok -> Column { Tops(t.value, period, wide, nav) }
+                                is Load.Err -> Text(t.message, color = Hifi.LedRed, modifier = Modifier.padding(20.dp))
+                                else -> Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Hifi.Accent, strokeWidth = 2.dp) }
+                            }
+                        }
                     }
                     item { SectionHeader("Scrobbles recientes") }
                     items(data.recent.filter { it.time != null }.take(30)) { s -> ScrobbleRow(s) { scope.openTrack(c, nav, s.title, s.artist) } }
@@ -282,13 +296,16 @@ private fun Stats(d: LfDashboard, wide: Boolean) {
     val u = d.user
     val days = u.registered?.let { ((System.currentTimeMillis() / 1000 - it) / 86400).coerceAtLeast(1) }
     FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile("Scrobbles", fmt(u.scrobbles), big = true)
-        StatTile("Artistas", fmt(u.artists))
-        StatTile("Álbumes", fmt(u.albums))
-        StatTile("Canciones", fmt(u.tracks))
-        StatTile("Te encantan", fmt(d.lovedTotal))
-        days?.let { StatTile("Al día (promedio)", fmt(u.scrobbles / it)) }
-        StatTile("Últimos 30 días", fmt(d.stats.total30) + if (d.stats.partial) "+" else "")
+        StatTile("Scrobbles", fmt(rememberCountUp(u.scrobbles)), big = true)
+        // La racha va en dorado, como el récord de un juego.
+        val racha = streak(d.stats.daily)
+        StatTile("Racha", if (racha == 1) "1 día" else "${rememberCountUp(racha.toLong(), 900)} días", big = true, fill = Hifi.HiResGold.copy(alpha = 0.85f), ink = Color.Black)
+        StatTile("Artistas", fmt(rememberCountUp(u.artists)))
+        StatTile("Álbumes", fmt(rememberCountUp(u.albums)))
+        StatTile("Canciones", fmt(rememberCountUp(u.tracks)))
+        StatTile("Te encantan", fmt(rememberCountUp(d.lovedTotal)))
+        days?.let { StatTile("Al día (promedio)", fmt(rememberCountUp(u.scrobbles / it))) }
+        StatTile("Últimos 30 días", fmt(rememberCountUp(d.stats.total30.toLong())) + if (d.stats.partial) "+" else "")
     }
 }
 

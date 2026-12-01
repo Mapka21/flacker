@@ -1,5 +1,8 @@
 package com.marco.audiopro.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.marco.audiopro.ui.theme.Hifi
 import com.marco.audiopro.ui.theme.Mono
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 
 /**
@@ -54,6 +60,24 @@ val ChartOther = Color(0xFF6B6E78)
 
 private val nf: NumberFormat = NumberFormat.getIntegerInstance()
 fun fmt(n: Number): String = nf.format(n)
+
+/** 0→1 una sola vez al aparecer (para que barras y números "lleguen" en vez de estar ya ahí). */
+@Composable
+fun rememberGrow(durationMs: Int = 1100, delayMs: Long = 0): State<Float> {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs)
+        p.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing))
+    }
+    return p.asState()
+}
+
+/** El número va contando desde 0 hasta [target] al aparecer. */
+@Composable
+fun rememberCountUp(target: Long, durationMs: Int = 1200): Long {
+    val g by rememberGrow(durationMs)
+    return (target * g).toLong()
+}
 
 /**
  * Barras verticales de una sola serie (magnitud = un solo tono). Puntas redondeadas (4dp)
@@ -74,6 +98,7 @@ fun BarChart(
 ) {
     val tm = rememberTextMeasurer()
     var hover by remember { mutableStateOf<Int?>(null) }
+    val grow by rememberGrow()
     val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
     val bar = Hifi.Accent
     val axisStyle = Mono.copy(color = Hifi.TextFaint, fontSize = 9.sp)
@@ -104,7 +129,9 @@ fun BarChart(
         drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, top + chartH), Offset(size.width, top + chartH), 1f)
         drawLine(Color.White.copy(alpha = 0.05f), Offset(0f, top + chartH / 2), Offset(size.width, top + chartH / 2), 1f)
         values.forEachIndexed { i, v ->
-            val h = chartH * v / max
+            // Las barras crecen de izquierda a derecha, cada una un poco después de la anterior.
+            val t = ((grow * (values.size + 6) - i) / 6f).coerceIn(0f, 1f)
+            val h = chartH * v / max * FastOutSlowInEasing.transform(t)
             val x = i * slot + gap / 2
             val w = (slot - gap).coerceAtLeast(1f)
             val alpha = when {
@@ -140,9 +167,10 @@ fun BarChart(
 /** Fila de ranking con barra horizontal (magnitud, un solo tono) y el número escrito al lado. */
 @Composable
 fun RankBar(fraction: Float, value: Long, unit: String, modifier: Modifier = Modifier) {
+    val grow by rememberGrow(900)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.08f))) {
-            Box(Modifier.fillMaxWidth(fraction.coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Hifi.Accent.copy(alpha = 0.85f)))
+            Box(Modifier.fillMaxWidth((fraction.coerceIn(0.02f, 1f) * grow).coerceAtLeast(0.001f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Hifi.Accent.copy(alpha = 0.85f)))
         }
         Spacer(Modifier.width(10.dp))
         Text("${fmt(value)} $unit", style = Mono.copy(color = Hifi.TextDim, fontSize = 10.sp))
@@ -179,13 +207,16 @@ fun ShareBar(parts: List<Pair<String, Double>>, modifier: Modifier = Modifier) {
     }
 }
 
-/** Número protagonista con su etiqueta (stat tile). */
+/** Número protagonista con su etiqueta (stat tile). [fill]/[ink]: para destacar uno (la racha, en dorado). */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, big: Boolean = false) {
+fun StatTile(
+    label: String, value: String, modifier: Modifier = Modifier, big: Boolean = false,
+    fill: Color = Color.White.copy(alpha = 0.07f), ink: Color = Hifi.Text,
+) {
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(label.uppercase(), style = Mono.copy(color = Hifi.TextDim, fontSize = 9.sp))
-        Text(value, style = com.marco.audiopro.ui.theme.Display.copy(fontSize = if (big) 32.sp else 22.sp, color = Hifi.Text))
+        Text(label.uppercase(), style = Mono.copy(color = ink.copy(alpha = 0.65f), fontSize = 9.sp))
+        Text(value, style = com.marco.audiopro.ui.theme.Display.copy(fontSize = if (big) 32.sp else 22.sp, color = ink))
     }
 }

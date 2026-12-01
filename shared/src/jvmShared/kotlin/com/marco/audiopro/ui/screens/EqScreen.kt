@@ -9,12 +9,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,22 +115,11 @@ fun EqScreen() {
         Spacer(Modifier.height(12.dp))
         EqGraph(cfg, engine, selected, onSelect = { selected = it }, Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(250.dp))
 
-        // Selector de banda
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Selector de banda: una píldora vertical por banda; se arrastra para subir o bajar su ganancia.
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(cfg.bands.size) { i ->
-                val b = cfg.bands[i]
-                val sel = i == selected
-                Column(
-                    Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(if (sel) Hifi.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, if (sel) Hifi.Accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                        .bouncyClick { selected = i }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("${i + 1} ${b.type.short}", style = Mono.copy(color = if (b.enabled) Hifi.Cream else Hifi.TextFaint, fontSize = 9.sp))
-                    Text(freqLabel(b.freq), style = Mono.copy(color = Hifi.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold))
-                    Text(if (b.type.hasGain) "%+.1f".format(b.gainDb) else "Q%.1f".format(b.q), style = Mono.copy(color = Hifi.TextDim, fontSize = 9.sp))
+                BandFader(i, cfg.bands[i], i == selected, onSelect = { selected = i }) { g ->
+                    engine.updateBand(i) { it.copy(gainDb = (g * 10).toInt() / 10f) }
                 }
             }
         }
@@ -290,6 +281,63 @@ private fun Float.roundFreq(): Float = when {
     this < 100f -> Math.round(this).toFloat()
     this < 1000f -> Math.round(this / 5f) * 5f
     else -> Math.round(this / 50f) * 50f
+}
+
+// ------------------------------------------------------------------ Píldoras de banda
+
+/**
+ * Una banda como píldora vertical: se llena desde abajo según su ganancia (±[DB_RANGE] dB), con
+ * resorte al cambiar de preset y directo mientras la arrastras. Al abrir, las píldoras se llenan
+ * una tras otra. Las bandas sin ganancia (pasa-altos, pasa-bajos) se ven apagadas.
+ */
+@Composable
+private fun BandFader(index: Int, b: EqBand, selected: Boolean, onSelect: () -> Unit, onGain: (Float) -> Unit) {
+    val target = if (b.type.hasGain) ((b.gainDb + DB_RANGE) / (2 * DB_RANGE)).coerceIn(0f, 1f) else 0.5f
+    var dragging by remember { mutableStateOf(false) }
+    val sprung by androidx.compose.animation.core.animateFloatAsState(
+        target, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 260f), label = "fader",
+    )
+    val grow by com.marco.audiopro.ui.components.rememberGrow(700, delayMs = index * 60L)
+    val level = (if (dragging) target else sprung) * grow
+    val on = b.enabled && b.type.hasGain
+    val fill = when {
+        !on -> Color.White.copy(alpha = 0.10f)
+        selected -> Hifi.Accent
+        else -> Hifi.Accent.copy(alpha = 0.5f)
+    }
+    val current by rememberUpdatedState(onGain)
+    Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            if (b.type.hasGain) "%+.1f".format(b.gainDb) else "Q%.1f".format(b.q),
+            style = Mono.copy(color = if (selected) Hifi.Cream else Hifi.TextDim, fontSize = 9.sp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier.width(if (selected) 44.dp else 38.dp).height(170.dp).clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = if (selected) 0.10f else 0.06f))
+                .border(1.dp, if (selected) Hifi.Accent.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(50))
+                .pointerInput(Unit) { detectTapGestures { onSelect() } }
+                .pointerInput(on) {
+                    if (!on) return@pointerInput
+                    fun gainAt(y: Float) = ((1f - y / size.height) * 2 * DB_RANGE - DB_RANGE).coerceIn(-DB_RANGE, DB_RANGE)
+                    detectVerticalDragGestures(
+                        onDragStart = { p -> dragging = true; onSelect(); current(gainAt(p.y)) },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, _ -> current(gainAt(change.position.y)) }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            // Raya del 0 dB a la mitad.
+            Box(Modifier.align(Alignment.Center).width(14.dp).height(1.dp).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceAtLeast(0.001f)).clip(RoundedCornerShape(50)).background(fill), contentAlignment = Alignment.TopCenter) {
+                if (on) Box(Modifier.padding(top = 7.dp).width(16.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(freqLabel(b.freq), style = Mono.copy(color = if (selected) Hifi.Text else Hifi.TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        Text("${index + 1} ${b.type.short}", style = Mono.copy(color = if (b.enabled) Hifi.TextFaint else Hifi.TextFaint.copy(alpha = 0.5f), fontSize = 8.sp))
+    }
 }
 
 // ------------------------------------------------------------------ Editor de banda
