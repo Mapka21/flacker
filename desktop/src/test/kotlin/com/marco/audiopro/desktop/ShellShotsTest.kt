@@ -47,6 +47,11 @@ class ShellShotsTest {
         System.setProperty("marco.profile", "dev")
         System.setProperty("flacker.lastfm.base", "http://127.0.0.1:8765/2.0/")
         val graph = DesktopGraph()
+        // El perfil dev puede quedar sin sesión (al actualizar se cierra): entra al servidor falso y a su Last.fm.
+        if (graph.settings.account.value == null) {
+            graph.settings.saveAccount(com.marco.audiopro.data.subsonic.SubsonicApi.login(System.getenv("MARCO_TEST_SERVER"), "demo", "demo"))
+        }
+        if (graph.settings.prefs.value.lastFmUser.isBlank()) graph.settings.updatePrefs { it.copy(lastFmUser = "demo", lastFmKey = "demo") }
         SingletonImageLoader.setSafe { ctx ->
             ImageLoader.Builder(ctx).components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.http })) }.build()
         }

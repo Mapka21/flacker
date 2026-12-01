@@ -102,6 +102,8 @@ private data class HomeData(
     val genres: List<Pair<String, String?>>,
     /** Décadas que hay en tu biblioteca (1990, 2000…). */
     val decades: List<Int>,
+    /** Álbumes que nunca has puesto (una muestra al azar). */
+    val unheard: List<Album>,
 )
 
 private suspend fun loadHome(api: SubsonicApi): HomeData = coroutineScope {
@@ -110,6 +112,7 @@ private suspend fun loadHome(api: SubsonicApi): HomeData = coroutineScope {
     val newest = async { api.albumList("newest", 20) }
     val starred = async { api.albumList("starred", 20) }
     val random = async { api.albumList("random", 20) }
+    val unheard = async { runCatching { api.albumList("random", 150) }.getOrDefault(emptyList()).filter { (it.playCount ?: 0L) == 0L }.take(12) }
     val f = frequent.await()
     val r = recent.await()
     val recentIds = r.mapTo(HashSet()) { it.id }
@@ -122,7 +125,7 @@ private suspend fun loadHome(api: SubsonicApi): HomeData = coroutineScope {
     }.map { it.await() }
     val all = f + r + newest.await() + starred.await() + random.await()
     val decades = all.mapNotNull { it.year?.takeIf { y -> y > 1900 } }.map { it / 10 * 10 }.distinct().sortedDescending()
-    HomeData(r, f, newest.await(), starred.await(), f.filter { it.id !in recentIds }.take(20), random.await(), top, genres, decades)
+    HomeData(r, f, newest.await(), starred.await(), f.filter { it.id !in recentIds }.take(20), random.await(), top, genres, decades, unheard.await())
 }
 
 @Composable
@@ -170,8 +173,21 @@ fun HomeScreen(nav: NavController) {
             item {
                 LoadBox(loader, Modifier.height(300.dp)) { home ->
                     Column {
-                        // Destacados grandes, como "Top Picks" de Apple Music.
+                        // Lo que suena (con su vinilo) y, al lado, lo que aún no has escuchado.
                         Spacer(Modifier.height(14.dp))
+                        val fallback = home.recent.firstOrNull()
+                        if (wide) {
+                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                                NowPlayingHero(nav, wide, fallback, { fallback?.let { playAlbum(it.id) } }, Modifier.weight(1.4f).enter(0))
+                                UnheardPanel(home.unheard, columns = 4, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.weight(1f).enter(1))
+                            }
+                        } else {
+                            NowPlayingHero(nav, wide, fallback, { fallback?.let { playAlbum(it.id) } }, Modifier.padding(horizontal = 16.dp).fillMaxWidth().enter(0))
+                            UnheardPanel(home.unheard, columns = 3, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp).enter(1))
+                        }
+                        ListeningStatsCard(nav, wide, Modifier.padding(top = 22.dp).enter(2))
+                        // Destacados grandes, como "Top Picks" de Apple Music.
+                        Spacer(Modifier.height(18.dp))
                         ArrowRow(contentPadding = PaddingValues(horizontal = 16.dp), spacing = 14.dp, arrowsOffset = 0.dp) {
                             item(key = "liked") {
                                 FeatureCard(
