@@ -156,7 +156,11 @@ class SubsonicApi(private val http: OkHttpClient, private val accountProvider: (
      */
     var offlineQueue: com.marco.audiopro.data.ScrobbleQueue? = null
 
+    /** -Dflacker.noScrobble=true: no avisa nada de lo que suena (para grabar demos sin ensuciar tus estadísticas). */
+    private val noScrobble = System.getProperty("flacker.noScrobble") == "true"
+
     suspend fun scrobble(id: String, submission: Boolean) {
+        if (noScrobble) return
         if (id.startsWith("dz:") || id.startsWith("radio:") || id.startsWith("peer:")) return // muestras, radio y lo de otro dispositivo: no son de tu servidor
         val q = offlineQueue
         if (submission && q != null) { q.submit(id); return }
@@ -165,7 +169,7 @@ class SubsonicApi(private val http: OkHttpClient, private val accountProvider: (
 
     /** Scrobble completo con su hora original (ms). true si el servidor lo recibió. */
     suspend fun scrobbleAt(id: String, timeMs: Long): Boolean =
-        runCatching { call("scrobble", mapOf("id" to id, "submission" to true, "time" to timeMs)) }.isSuccess
+        !noScrobble && runCatching { call("scrobble", mapOf("id" to id, "submission" to true, "time" to timeMs)) }.isSuccess
 
     fun coverUrl(coverArt: String?, size: Int = 600): String? =
         // Las muestras de Descubrir ya traen la URL de su portada.
