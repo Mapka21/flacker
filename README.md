@@ -135,6 +135,17 @@ marco.buildRoot=C\:/Users/<tu-usuario>/AppData/Local/MarcoAudioProBuild
 El APK se firma con la llave debug de la PC que lo compila (`~/.android/debug.keystore`). Para que las
 actualizaciones se instalen encima, compila siempre en la misma PC o respalda ese archivo.
 
+### Sacar una versión
+
+Las apps instaladas (3.4 o más nueva) revisan el release "Latest" de GitHub y se actualizan solas, así que
+cada versión se publica ahí con `Flacker.apk` y `Flacker-Windows.zip`:
+
+1. Pon las novedades hasta arriba de `CHANGELOG.md` en una sección `- **v3.5**:` (son las notas del release).
+2. Haz commit en `main`.
+3. Corre `.\tools\release.ps1 3.5 "Título corto"`: sube la versión (Android, PC), corre las pruebas, compila,
+   arma los dos archivos, hace commit + tag y publica el release. Con `-DryRun` sólo compila y arma los
+   archivos para revisarlos.
+
 ## Licencia
 
 [GPL-3.0](LICENSE). Puedes usar, estudiar, cambiar y compartir Flacker. Si repartes una versión
