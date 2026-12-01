@@ -145,6 +145,8 @@ class AppContainer(private val context: Context) : AppGraph {
     override val fixer: com.marco.audiopro.data.meta.MetadataFixer? = null
     override val versionName: String = BuildConfig.VERSION_NAME
     override val isDesktop = false
+    /** Se actualiza sola desde GitHub (baja el APK y abre el instalador). */
+    override val updates = com.marco.audiopro.core.Updates(http, versionName, AndroidUpdater(context), appScope).also { it.start() }
 
     private val database by lazy { StandaloneDatabaseProvider(context) }
 

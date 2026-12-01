@@ -2,6 +2,21 @@
 
 Lo más nuevo arriba. Las descargas de cada versión están en [Releases](https://github.com/Mapka21/flacker/releases).
 
+- **v3.4**:
+  - **Se actualiza sola**: cuando sale una versión nueva, arriba aparece "Ya salió Flacker X · Actualizar". Un toque y
+    se baja con su barra de avance. En la PC Flacker se cierra, se instala y se vuelve a abrir sola; en el celular se
+    abre el instalador de Android y sólo confirmas (la primera vez pide permitir instalar desde Flacker). Funciona de
+    la 3.4 en adelante: para llegar a la 3.4 hay que bajarla una última vez a mano.
+  - **Inicio nuevo**: "Sonando ahora" con un vinilo que gira con los colores de la portada (el brazo baja al dar
+    play), **Aún sin escuchar** con discos de tu biblioteca que nunca has puesto, y **Tus estadísticas** de Last.fm
+    con racha y barras que crecen. Las secciones entran en cascada.
+  - **Menú lateral de la PC** agrupado en Explorar, Biblioteca, Mi música y Tus playlists, con la selección que se
+    desliza.
+  - **Mi Last.fm animado**: números que cuentan, racha en dorado, gráficas que crecen y tops que cambian con
+    transición.
+  - **Ecualizador con píldoras**: una por banda; arrástrala para subir o bajar, y al cambiar de preset se acomodan con
+    resorte.
+
 - **v3.3**:
   - **Descargas en la PC**: ya no sólo en el celular. Baja una canción (⋮ → Descargar), un álbum, una playlist o tus
     Me gusta con **⬇** y escúchalos sin servidor desde **Descargas** (barra lateral). Se guardan como archivos

@@ -152,8 +152,12 @@ class DesktopGraph : AppGraph {
     private val offline = com.marco.audiopro.download.DesktopDownloads(System.getProperty("flacker.descargas")?.let(::File) ?: File(dataDir, "descargas"), http, api, settings, scope)
     override val downloads: com.marco.audiopro.download.OfflineStore? get() = offline.takeUnless { com.marco.audiopro.data.local.LocalMode.isOn(settings) }
     override val cache = null
-    override val versionName = "3.3"
+    override val versionName = "3.4"
     override val isDesktop = true
+    /** Se actualiza sola desde GitHub (sólo la app instalada, no al correr desde Gradle). */
+    override val updates = com.marco.audiopro.core.Updates(
+        http, versionName, DesktopUpdater.installedDir()?.let { dir -> DesktopUpdater(dir) { shutdown(); kotlin.system.exitProcess(0) } }, scope,
+    )
 
     fun shutdown() { desktopPlayer.shutdown(); prefsStore.flushNow() }
 
@@ -168,6 +172,7 @@ fun main() {
     val graph = DesktopGraph()
     graph.connect.start()
     graph.sync.start()
+    graph.updates.start()
     // Botones laterales del mouse (atrás / adelante), como en el navegador o Spotify.
     Toolkit.getDefaultToolkit().addAWTEventListener({ e ->
         if (e is MouseEvent && e.id == MouseEvent.MOUSE_PRESSED) when (e.button) {

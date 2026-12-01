@@ -59,6 +59,8 @@ interface AppGraph {
     val cache: CacheControl?
     val versionName: String
     val isDesktop: Boolean
+    /** Actualizarse desde la app (releases de GitHub); null donde no aplica (pruebas). */
+    val updates: Updates? get() = null
 }
 
 val LocalApp = staticCompositionLocalOf<AppGraph> { error("AppGraph no provisto") }

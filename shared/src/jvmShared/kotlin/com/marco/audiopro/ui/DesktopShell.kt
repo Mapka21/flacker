@@ -271,6 +271,7 @@ private fun DesktopShell(nav: NavHostController, onMiniPlayer: (() -> Unit)?) {
         ) { PillPlayer(nav, onShowPanel = if (wide) ({ setRightHidden(false) }) else null) }
         ConnectToast(Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp))
         com.marco.audiopro.ui.components.TransfersPill(Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
+        com.marco.audiopro.ui.components.UpdateBanner(Modifier.align(Alignment.TopCenter).padding(top = 74.dp))
         com.marco.audiopro.ui.components.IncomingShareDialog()
         com.marco.audiopro.ui.components.PairRequestDialog()
         // Pantalla completa (efectos mezclados + letra) encima de todo.
