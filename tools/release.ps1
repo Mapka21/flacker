@@ -127,6 +127,8 @@ if ($DryRun) {
 
 # ------------------------------------------------------------------ 5. commit, tag y release
 Step "Publicando $tag en GitHub"
+# git y gh escriben su avance a stderr: no es error (se revisa $LASTEXITCODE).
+$ErrorActionPreference = 'Continue'
 git add app/build.gradle.kts desktop/build.gradle.kts $mainKt
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) { git commit -q -m "chore: versión $Version" }
