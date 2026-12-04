@@ -93,10 +93,16 @@ private fun TuningLine(modifier: Modifier = Modifier) {
     }
 }
 
+/** Géneros con tan pocos discos que van juntos en "Más" (como etiquetas, no como portadas). */
+private const val SMALL_GENRE = 2
+
 /**
- * Géneros: arriba tus géneros más fuertes en grande; abajo, cada familia (Rock, Electrónica,
- * Regional mexicano…) con sus géneros en una fila. Todo ya corregido con MusicBrainz.
+ * Géneros: arriba una pestaña por familia (Todo, Rock, Electrónica, Regional mexicano…) con
+ * cuántos discos tiene; abajo una sola cuadrícula, del género con más discos al que menos, sin
+ * repetidos. Los géneros de 1-2 discos van al final en "Más", como etiquetas. Todo ya
+ * corregido con MusicBrainz.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun GenresScreen(nav: NavController) {
     val c = LocalApp.current
@@ -105,12 +111,24 @@ fun GenresScreen(nav: NavController) {
     val families = remember(st.genres) {
         st.genres.groupBy { it.family }.entries.sortedByDescending { e -> e.value.sumOf { it.albums.size } }.map { it.key to it.value }
     }
+    var family by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val shown = remember(st.genres, family) {
+        (if (family == null) st.genres else st.genres.filter { it.family == family }).sortedByDescending { it.albums.size }
+    }
+    val (big, small) = shown.partition { it.albums.size > SMALL_GENRE }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // Al cambiar de familia, de regreso arriba.
+    LaunchedEffect(family) { grid.scrollToItem(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp
         val tile = if (wide) 176.dp else 148.dp
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
-            item {
-                Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 18.dp)) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(tile), Modifier.fillMaxSize(), state = grid,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
+                Column(Modifier.statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 18.dp)) {
                     Text("Géneros", style = Display.copy(fontSize = 34.sp))
                     Text(
                         if (!st.loaded) "Leyendo tu biblioteca…" else "${st.genres.size} géneros en tu música. Cada disco revisado con MusicBrainz para que esté donde va.",
@@ -119,24 +137,28 @@ fun GenresScreen(nav: NavController) {
                     TuningLine(Modifier.padding(top = 6.dp))
                 }
             }
-            // Los más grandes, en grande.
-            val top = st.genres.take(if (wide) 4 else 2)
-            if (top.isNotEmpty()) item {
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    top.forEach { g ->
-                        ArtTile(g.name, "${g.albums.size} álbumes", g.covers, Modifier.weight(1f), kicker = g.family) { nav.navigate(GenreRoute(g.name)) }
+            if (families.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "tabs") {
+                com.marco.audiopro.ui.components.ArrowRow(
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp), spacing = 8.dp, arrowsOffset = 0.dp,
+                ) {
+                    item(key = "all") { com.marco.audiopro.ui.components.GlassChip("Todo · ${st.genres.size}", family == null) { family = null } }
+                    items(families, key = { it.first }) { (f, gs) ->
+                        com.marco.audiopro.ui.components.GlassChip("$f · ${gs.size}", family == f) { family = if (family == f) null else f }
                     }
                 }
             }
-            families.forEach { (fam, gs) ->
-                item(key = "f$fam") {
-                    Column(Modifier.padding(top = 22.dp)) {
-                        SectionTitle(fam, Modifier.padding(horizontal = 20.dp))
-                        Text("${gs.size} géneros · ${gs.sumOf { it.albums.size }} álbumes", style = Mono.copy(color = Hifi.TextFaint, fontSize = 10.sp), modifier = Modifier.padding(start = 20.dp, bottom = 10.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(gs, key = { it.name }) { g ->
-                                ArtTile(g.name, "${g.albums.size} álbumes", g.covers, Modifier.width(tile)) { nav.navigate(GenreRoute(g.name)) }
-                            }
+            items(big, key = { "g" + it.name }) { g ->
+                ArtTile(g.name, "${g.albums.size} álbumes", g.covers, kicker = if (family == null) g.family else null, order = big.indexOf(g) % 8) {
+                    nav.navigate(GenreRoute(g.name))
+                }
+            }
+            if (small.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
+                Column(Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp)) {
+                    SectionTitle("Más", Modifier.padding(bottom = 4.dp))
+                    Text("${small.size} géneros con 1 o 2 discos", style = Mono.copy(color = Hifi.TextFaint, fontSize = 10.sp), modifier = Modifier.padding(bottom = 10.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        small.forEach { g ->
+                            com.marco.audiopro.ui.components.GlassChip("${g.name} · ${g.albums.size}", false) { nav.navigate(GenreRoute(g.name)) }
                         }
                     }
                 }

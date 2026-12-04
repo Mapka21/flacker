@@ -16,6 +16,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -107,12 +108,14 @@ fun DrawScope.drawFlackerMark(at: Offset, s: Float) {
 
 /** Logo: el ícono y "FLACKER" en mayúsculas espaciadas, con el 333 chiquito. */
 @Composable
-fun FlackerLogo(modifier: Modifier = Modifier, size: TextUnit = 19.sp) {
+fun FlackerLogo(modifier: Modifier = Modifier, size: TextUnit = 19.sp, textAlpha: Float = 1f) {
     val mark = with(LocalDensity.current) { (size * 1.7f).toDp() }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         FlackerMark(mark)
         Spacer(Modifier.width(mark * 0.36f))
         Text(
+            modifier = Modifier.graphicsLayer { alpha = textAlpha },
+            text =
             buildAnnotatedString {
                 append("FLACKER")
                 withStyle(SpanStyle(fontSize = size * 0.48f, color = BrandColors.Bone, baselineShift = BaselineShift(0.9f), letterSpacing = size * 0.04f)) { append(" 333") }

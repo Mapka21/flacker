@@ -112,7 +112,11 @@ private suspend fun loadHome(api: SubsonicApi): HomeData = coroutineScope {
     val newest = async { api.albumList("newest", 20) }
     val starred = async { api.albumList("starred", 20) }
     val random = async { api.albumList("random", 20) }
-    val unheard = async { runCatching { api.albumList("random", 150) }.getOrDefault(emptyList()).filter { (it.playCount ?: 0L) == 0L }.take(12) }
+    // Dos muestras grandes al azar: en bibliotecas muy escuchadas los discos sin escuchar son pocos.
+    val unheard = async {
+        (1..2).map { async { runCatching { api.albumList("random", 500) }.getOrDefault(emptyList()) } }
+            .flatMap { it.await() }.filter { (it.playCount ?: 0L) == 0L }.distinctBy { it.id }.take(16)
+    }
     val f = frequent.await()
     val r = recent.await()
     val recentIds = r.mapTo(HashSet()) { it.id }

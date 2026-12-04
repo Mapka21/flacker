@@ -3,7 +3,20 @@ package com.marco.audiopro.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Job
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,7 +83,10 @@ fun ArrowRow(
             },
         ),
     ) {
-        LazyRow(state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(spacing), content = content)
+        LazyRow(
+            state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(spacing), content = content,
+            modifier = if (desktop) Modifier.wheelScrollsSideways(state) else Modifier,
+        )
         if (desktop) {
             fun page(dir: Int) = scope.launch {
                 val w = state.layoutInfo.viewportSize.width
@@ -85,6 +101,59 @@ fun ArrowRow(
                 modifier = Modifier.align(Alignment.CenterEnd).offset(y = arrowsOffset).padding(end = 8.dp),
             ) { RowArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight) { page(1) } }
         }
+    }
+}
+
+/**
+ * La rueda del mouse mueve la fila de lado (con inercia suave) mientras el mouse está encima.
+ * Al llegar a una orilla deja pasar la rueda, y entonces se mueve la página como siempre.
+ * Un touchpad que ya manda movimiento horizontal se respeta tal cual.
+ */
+fun Modifier.wheelScrollsSideways(state: ScrollableState): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val notch = with(LocalDensity.current) { 120.dp.toPx() }
+    val pending = remember { floatArrayOf(0f) }
+    val job = remember { arrayOfNulls<Job>(1) }
+    pointerInput(state) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                if (e.type != PointerEventType.Scroll) continue
+                val change = e.changes.firstOrNull() ?: continue
+                val d = change.scrollDelta
+                val delta = if (abs(d.x) > abs(d.y)) d.x else d.y
+                if (delta == 0f) continue
+                // En la orilla: que la rueda siga bajando la página.
+                if (delta > 0 && !state.canScrollForward || delta < 0 && !state.canScrollBackward) continue
+                change.consume()
+                pending[0] += delta * notch
+                if (job[0]?.isActive != true) job[0] = scope.launch {
+                    // Cada cuadro avanza una parte de lo que falta: arranca rápido y frena suave.
+                    while (abs(pending[0]) > 0.5f) {
+                        withFrameNanos { }
+                        val step = pending[0] * 0.2f
+                        val used = state.scrollBy(step)
+                        pending[0] = if (abs(used) < 0.01f) 0f else pending[0] - step
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Entrada al aparecer en pantalla: al bajar, cada portada o tarjeta nueva crece y se aclara en vez
+ * de estar ya ahí. [order] la retrasa un poco respecto a sus vecinas (máx. ~0.3 s).
+ */
+fun Modifier.appear(order: Int = 0): Modifier = composed {
+    val p = remember { Animatable(0f) }
+    // El retraso va dentro de la animación (no con delay()): así todo corre con el reloj de cuadros.
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(420, delayMillis = order.coerceAtMost(12) * 25, easing = FastOutSlowInEasing)) }
+    graphicsLayer {
+        alpha = p.value
+        val s = 0.9f + 0.1f * p.value
+        scaleX = s; scaleY = s
+        translationY = (1f - p.value) * 18.dp.toPx()
     }
 }
 

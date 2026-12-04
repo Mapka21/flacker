@@ -72,6 +72,7 @@ import com.marco.audiopro.ui.components.bouncyClick
 import com.marco.audiopro.ui.components.coverColors
 import com.marco.audiopro.ui.components.glass
 import com.marco.audiopro.ui.components.rememberAnimating
+import com.marco.audiopro.ui.components.wheelScrollsSideways
 import com.marco.audiopro.ui.components.rememberLoad
 import com.marco.audiopro.ui.openAlbum
 import com.marco.audiopro.ui.theme.Display
@@ -87,10 +88,7 @@ import java.util.Locale
  */
 fun Modifier.enter(order: Int): Modifier = composed {
     val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(order * 70L)
-        p.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-    }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(520, delayMillis = order * 70, easing = FastOutSlowInEasing)) }
     graphicsLayer {
         alpha = p.value
         translationY = (1f - p.value) * 28.dp.toPx()
@@ -242,16 +240,53 @@ fun UnheardPanel(albums: List<Album>, columns: Int, nav: NavController, onPlay: 
             ) { Icon(Icons.Default.Shuffle, "Poner uno al azar", tint = Color.Black, modifier = Modifier.size(18.dp)) }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            albums.take(columns).forEachIndexed { i, a ->
-                Column(Modifier.weight(1f).enter(3 + i).bouncyClick { nav.openAlbum(a.id) }) {
+        UnheardCarousel(albums, columns, nav)
+    }
+}
+
+/**
+ * Carrusel: se mueve con la rueda del mouse (o el dedo) y se acomoda solo en un disco; el que
+ * queda al centro se ve más grande y nítido, los de las orillas más chicos y tenues.
+ */
+@Composable
+private fun UnheardCarousel(albums: List<Album>, columns: Int, nav: NavController) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val desktop = LocalApp.current.isDesktop
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 12.dp
+        val item = (maxWidth - gap * (columns - 1)) / columns
+        androidx.compose.foundation.lazy.LazyRow(
+            state = state,
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state),
+            modifier = if (desktop) Modifier.wheelScrollsSideways(state) else Modifier,
+        ) {
+            items(albums.size, key = { albums[it].id }) { i ->
+                val a = albums[i]
+                // Qué tan lejos del centro del carrusel está (0 = al centro, 1 = en la orilla).
+                val focus by remember {
+                    androidx.compose.runtime.derivedStateOf {
+                        val info = state.layoutInfo
+                        val v = info.visibleItemsInfo.firstOrNull { x -> x.index == i } ?: return@derivedStateOf 1f
+                        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                        (kotlin.math.abs(v.offset + v.size / 2f - center) / ((info.viewportEndOffset - info.viewportStartOffset) / 2f)).coerceIn(0f, 1f)
+                    }
+                }
+                Column(
+                    Modifier.width(item).enter(3 + i.coerceAtMost(5))
+                        .graphicsLayer {
+                            val s = 1f - 0.12f * focus
+                            scaleX = s; scaleY = s
+                            alpha = 1f - 0.35f * focus
+                        }
+                        .bouncyClick { nav.openAlbum(a.id) },
+                ) {
                     CoverArt(a.coverArt, Modifier.fillMaxWidth().aspectRatio(1f).shadow(12.dp, RoundedCornerShape(12.dp)), size = 300, corner = 12.dp)
                     Spacer(Modifier.height(6.dp))
                     Text(a.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(a.artist ?: "", fontSize = 11.sp, color = Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            repeat(columns - albums.size.coerceAtMost(columns)) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

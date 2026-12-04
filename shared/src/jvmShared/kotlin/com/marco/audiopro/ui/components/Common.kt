@@ -351,7 +351,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hovered) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 400f), label = "lift")
-    Box(modifier.hoverable(hoverSource).onRightClick { menu = it }.bouncyClick(onClick = onClick).padding(6.dp)) {
+    Box(modifier.appear().hoverable(hoverSource).onRightClick { menu = it }.bouncyClick(onClick = onClick).padding(6.dp)) {
         Column {
             Box {
                 CoverArt(

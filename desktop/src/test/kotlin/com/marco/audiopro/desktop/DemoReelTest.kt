@@ -46,7 +46,7 @@ import org.junit.Test
 import java.io.File
 import javax.swing.SwingUtilities
 
-private object DemoOwner : LifecycleOwner, ViewModelStoreOwner {
+internal object DemoOwner : LifecycleOwner, ViewModelStoreOwner {
     override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     override val viewModelStore = ViewModelStore()
 }
@@ -218,7 +218,7 @@ class DemoReelTest {
  * anillo al hacer clic) se dibuja sobre cada cuadro.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-private class Recorder(private val root: File, val w: Int, val h: Int, private val density: Float, content: @Composable () -> Unit) {
+internal class Recorder(private val root: File, val w: Int, val h: Int, private val density: Float, content: @Composable () -> Unit) {
     private val scene = ui {
         ImageComposeScene(w, h, Density(density)) {
             CompositionLocalProvider(LocalLifecycleOwner provides DemoOwner, LocalViewModelStoreOwner provides DemoOwner) { content() }

@@ -47,6 +47,7 @@ import com.marco.audiopro.core.LocalApp
 import com.marco.audiopro.data.subsonic.Album
 import com.marco.audiopro.ui.BrowseRoute
 import com.marco.audiopro.ui.components.AlbumCard
+import com.marco.audiopro.ui.components.appear
 import com.marco.audiopro.ui.components.CoverArt
 import com.marco.audiopro.ui.components.GlassChip
 import com.marco.audiopro.ui.components.ScreenBackButton
@@ -75,7 +76,7 @@ fun tileColor(key: String): Color = tileColors[key.hashCode().absoluteValue % ti
 fun CategoryTile(title: String, subtitle: String?, cover: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Monocromo como la marca: arte generado en grises y la portada asomándose; el color lo pone la portada.
     Box(
-        modifier.height(104.dp).shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        modifier.appear().height(104.dp).shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
             .bouncyClick(onClick = onClick),
     ) {

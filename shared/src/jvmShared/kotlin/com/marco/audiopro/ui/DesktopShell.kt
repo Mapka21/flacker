@@ -113,6 +113,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -234,7 +238,10 @@ private fun DesktopShell(nav: NavHostController, onMiniPlayer: (() -> Unit)?) {
         com.marco.audiopro.ui.components.LocalOpenOffline provides { nav.openTab(DownloadsRoute) },
     ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 1240.dp
+        // Angosta (p. ej. un monitor vertical): el menú se vuelve una tira de íconos para que la
+        // columna de Reproduciendo siga cabiendo.
+        val rail = maxWidth < 1240.dp
+        val wide = maxWidth >= 1000.dp
         if (!Immersive.on) AmbientBackground(playback.current?.coverArt, intensity = intensity)
         // Con barra de título propia, la tira de arriba (botones de ventana) hace de margen superior.
         val chrome = WindowChrome.controls != null
@@ -244,9 +251,11 @@ private fun DesktopShell(nav: NavHostController, onMiniPlayer: (() -> Unit)?) {
         Row(Modifier.weight(1f).fillMaxWidth().padding(start = p, end = p, bottom = p, top = if (chrome) 0.dp else p)) {
             AnimatedVisibility(
                 !onPlayer,
-                enter = expandHorizontally(tween(280)) + fadeIn(),
-                exit = shrinkHorizontally() + fadeOut(),
-            ) { Row { Sidebar(nav, entry, dest); Spacer(Modifier.width(14.dp)) } }
+                // Sin recortar: abierta sobre el contenido, la barra se sale de su lugar.
+                enter = expandHorizontally(tween(280), clip = false) + fadeIn(),
+                exit = shrinkHorizontally(clip = false) + fadeOut(),
+                modifier = Modifier.zIndex(2f),
+            ) { Row { SidebarSlot(rail, nav, entry, dest); Spacer(Modifier.width(14.dp)) } }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedVisibility(!onPlayer, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column {
@@ -289,8 +298,50 @@ private fun NavHostController.openLibrary(tab: Int) = navigate(LibraryRoute(tab)
     launchSingleTop = true
 }
 
+/** 0 = textos del menú a la vista; con la barra en íconos se desvanecen. */
+private val LocalSidebarLabels = androidx.compose.runtime.compositionLocalOf { 1f }
+
+/**
+ * Lugar de la barra lateral. En modo íconos ocupa 72 dp y, al dejar el mouse encima un momento,
+ * se abre completa por encima del contenido (sin moverlo) y se cierra al salir.
+ */
 @Composable
-private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?) {
+private fun SidebarSlot(rail: Boolean, nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?) {
+    var hovered by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered, rail) {
+        if (rail && hovered) { kotlinx.coroutines.delay(160); open = true } else open = false
+    }
+    val collapse by animateFloatAsState(if (rail && !open) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 520f), label = "rail")
+    val full = 236.dp
+    val narrow = 72.dp
+    val overlay = rail && collapse < 0.999f
+    Box(Modifier.width(if (rail) narrow else full).fillMaxHeight()) {
+        Box(
+            Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(narrow + (full - narrow) * (1f - collapse)).fillMaxHeight()
+                .then(if (overlay) Modifier.shadow(30.dp * (1f - collapse), PanelShape) else Modifier)
+                .pointerInput(rail) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            when (e.type) {
+                                PointerEventType.Enter -> hovered = true
+                                PointerEventType.Exit -> hovered = false
+                            }
+                        }
+                    }
+                },
+        ) {
+            CompositionLocalProvider(LocalSidebarLabels provides 1f - collapse) {
+                Sidebar(nav, entry, dest, solid = overlay)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?, solid: Boolean = false) {
     val c = LocalApp.current
     val libTab = if (dest.isIn(LibraryRoute::class)) runCatching { entry?.toRoute<LibraryRoute>()?.tab }.getOrNull() else null
     val lists by c.playlists.lists.collectAsState()
@@ -319,9 +370,15 @@ private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
         },
     )
 
-    Column(Modifier.width(236.dp).fillMaxHeight().panel().padding(vertical = 22.dp)) {
+    val labels = LocalSidebarLabels.current
+    Column(
+        Modifier.fillMaxSize()
+            // Abierta encima del contenido: más sólida para que se lea.
+            .then(if (solid) Modifier.glass(PanelShape, Color.Black.copy(alpha = 0.82f)) else Modifier.panel())
+            .clip(PanelShape).padding(vertical = 22.dp),
+    ) {
         // El logo también sirve para arrastrar la ventana.
-        FlackerLogo(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp).windowDragArea())
+        FlackerLogo(Modifier.padding(start = 20.dp, end = 22.dp, bottom = 8.dp).windowDragArea(), textAlpha = labels)
         LazyColumn(Modifier.weight(1f)) {
             item { SidebarNavigation(sections) }
             item {
@@ -345,7 +402,10 @@ private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
                 ) {
                     CoverArt(p.coverArt, Modifier.size(28.dp), size = 120, corner = 6.dp, customKey = CustomCovers.playlist(p.id))
                     Spacer(Modifier.width(10.dp))
-                    Text(p.name, fontSize = 13.sp, color = if (sel) Hifi.Text else Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        p.name, fontSize = 13.sp, color = if (sel) Hifi.Text else Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer { alpha = labels },
+                    )
                 }
             }
         }
@@ -394,11 +454,17 @@ private fun SidebarNavigation(sections: List<Pair<String, List<SidebarLink>>>) {
 
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    val labels = LocalSidebarLabels.current
     Box(modifier.height(SidebarHeadingHeight).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) {
         Text(
             text,
             style = Mono.copy(color = Hifi.OnArt, fontSize = 11.5.sp, letterSpacing = 0.4.sp),
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.semantics { heading() }.graphicsLayer { alpha = labels },
+        )
+        // En íconos: una rayita en lugar del título de la sección.
+        if (labels < 1f) Box(
+            Modifier.padding(start = 4.dp).width(16.dp).height(2.dp).graphicsLayer { alpha = 1f - labels }
+                .clip(RoundedCornerShape(1.dp)).background(Hifi.OnArt.copy(alpha = 0.5f)),
         )
     }
 }
@@ -422,11 +488,12 @@ private fun SidebarItem(link: SidebarLink) {
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(link.icon, null, tint = color, modifier = Modifier.size(19.dp))
+        Icon(link.icon, link.label, tint = color, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(13.dp))
         Text(
             link.label, color = if (link.selected || hovered) Hifi.Text else Hifi.OnArt, fontSize = 14.sp,
-            fontWeight = if (link.selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (link.selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
+            modifier = LocalSidebarLabels.current.let { a -> Modifier.graphicsLayer { alpha = a } },
         )
     }
 }

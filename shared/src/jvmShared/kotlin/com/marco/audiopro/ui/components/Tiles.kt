@@ -64,9 +64,9 @@ fun CoverCollage(covers: List<String>, modifier: Modifier = Modifier) {
  * renglón chico. Monocroma como la marca: el color lo ponen las portadas.
  */
 @Composable
-fun ArtTile(title: String, subtitle: String?, covers: List<String>, modifier: Modifier = Modifier, kicker: String? = null, onClick: () -> Unit) {
+fun ArtTile(title: String, subtitle: String?, covers: List<String>, modifier: Modifier = Modifier, kicker: String? = null, order: Int = 0, onClick: () -> Unit) {
     Box(
-        modifier.aspectRatio(1f).shadow(14.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+        modifier.appear(order).aspectRatio(1f).shadow(14.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).bouncyClick(onClick = onClick),
     ) {
         if (covers.isEmpty()) GlyphArt(title, Modifier.fillMaxSize()) else CoverCollage(covers, Modifier.fillMaxSize())

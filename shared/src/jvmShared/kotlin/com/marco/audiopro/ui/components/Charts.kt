@@ -65,10 +65,7 @@ fun fmt(n: Number): String = nf.format(n)
 @Composable
 fun rememberGrow(durationMs: Int = 1100, delayMs: Long = 0): State<Float> {
     val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(delayMs)
-        p.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing))
-    }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(durationMs, delayMillis = delayMs.toInt(), easing = FastOutSlowInEasing)) }
     return p.asState()
 }
 
