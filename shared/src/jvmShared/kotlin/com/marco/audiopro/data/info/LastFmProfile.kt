@@ -65,6 +65,11 @@ data class LfStats(
     val partial: Boolean,
 )
 
+/** Un amigo de Last.fm y su último scrobble ([LfScrobble.time] null = lo está escuchando ahorita). */
+data class LfFriend(val user: LfUser, val last: LfScrobble?) {
+    val nowPlaying: Boolean get() = last != null && last.time == null
+}
+
 data class LfTops(val artists: List<LfItem>, val albums: List<LfItem>, val tracks: List<LfItem>, val genres: List<Pair<String, Double>>)
 
 data class LfDashboard(
@@ -177,6 +182,25 @@ class LastFmProfile(private val http: OkHttpClient) {
                 (t["date"] as? JsonObject)?.str("uts")?.toLongOrNull(), true,
             )
         } to total
+    }
+
+    /**
+     * Tus amigos de Last.fm con lo que están escuchando ahorita (o lo último que oyeron): primero
+     * los que tienen algo sonando, luego del más reciente al más viejo. Hasta [limit] amigos.
+     */
+    suspend fun friends(key: String, user: String, limit: Int = 30): List<LfFriend> = coroutineScope {
+        val root = call(key, "user.getfriends", mapOf("user" to user, "limit" to limit))
+        val list = (root["friends"] as? JsonObject)?.list("user").orEmpty().map { u ->
+            LfUser(
+                name = u.str("name") ?: "", realName = u.str("realname")?.takeIf { it.isNotBlank() }, image = u.image(),
+                country = u.str("country")?.takeIf { it.isNotBlank() && it != "None" }, url = u.str("url"),
+                scrobbles = u.num("playcount"), artists = 0, albums = 0, tracks = 0, registered = null,
+            )
+        }.filter { it.name.isNotBlank() }
+        // De 6 en 6 para no saturar a Last.fm.
+        list.chunked(6).flatMap { chunk ->
+            chunk.map { f -> async { LfFriend(f, runCatching { recent(key, f.name, 1).firstOrNull() }.getOrNull()) } }.awaitAll()
+        }.sortedWith(compareBy<LfFriend> { !it.nowPlaying }.thenByDescending { it.last?.time ?: 0L })
     }
 
     suspend fun dashboard(key: String, user: String): LfDashboard = coroutineScope {

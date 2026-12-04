@@ -1,5 +1,12 @@
 package com.marco.audiopro.ui.screens
 
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.GraphicEq
+import kotlinx.coroutines.sync.withLock
+import androidx.compose.ui.draw.blur
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -99,9 +106,26 @@ fun Modifier.enter(order: Int): Modifier = composed {
 }
 
 /**
- * "Ahora suena" del Inicio: tarjeta con el color de la portada y un tocadiscos cuyo vinilo gira
- * mientras suena (el brazo baja al darle play). Sin nada sonando muestra [fallback] (lo último
- * que pusiste) y su botón lo reproduce.
+ * Estadísticas de Last.fm guardadas 10 min: el panel de "Sonando ahora" y la tarjeta de
+ * estadísticas las piden a la vez y leerlas cuesta hasta 20 páginas de scrobbles.
+ */
+internal object LfStatsCache {
+    private var at = 0L
+    private var keyOf: String? = null
+    private var value: LfStats? = null
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    suspend fun get(c: com.marco.audiopro.core.AppGraph, user: String, key: String): LfStats = lock.withLock {
+        val k = "$user|$key"
+        value?.takeIf { keyOf == k && System.currentTimeMillis() - at < 10 * 60_000 }
+            ?: c.lastFm.stats(key, user).also { value = it; keyOf = k; at = System.currentTimeMillis() }
+    }
+}
+
+/**
+ * "Sonando ahora" del Inicio: la portada como funda de disco sobre su propio color difuminado; el
+ * vinilo sale de la funda y gira mientras suena (se mete al pausar). Al lado: título grande, barra
+ * de avance en vivo, ⏮ ⏯ ⏭, el formato y tus números de Last.fm (scrobbles de hoy y racha).
+ * Sin nada sonando muestra [fallback] (lo último que pusiste) y su botón lo reproduce.
  */
 @Composable
 fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFallback: () -> Unit, modifier: Modifier = Modifier) {
@@ -111,19 +135,41 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
     if (song == null && fallback == null) return
     val cover = song?.coverArt ?: fallback?.coverArt
     val playing = song != null && st.isPlaying
-    // El color vivo de la portada arriba y su fondo oscuro abajo, como las tarjetas de Material 3 Expressive.
     val ctx = LocalPlatformContext.current
-    var colors by remember { mutableStateOf<Pair<Color, Color>?>(null) }
-    LaunchedEffect(cover) { coverColors(ctx, c.api, cover)?.let { colors = it.accent to it.background } }
-    val top by animateColorAsState(colors?.first?.let { lerp(it, Color.Black, 0.35f) } ?: Hifi.PanelHi, tween(700), label = "heroTop")
-    val bottom by animateColorAsState(colors?.second?.let { lerp(it, Color.Black, 0.35f) } ?: Hifi.Panel, tween(700), label = "heroBottom")
-    val shape = RoundedCornerShape(26.dp)
+    var accent by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(cover) { coverColors(ctx, c.api, cover)?.let { accent = it.accent } }
+    val tint by animateColorAsState(accent?.let { lerp(it, Color.Black, 0.5f) } ?: Hifi.PanelHi, tween(700), label = "heroTint")
+    // Avance de la canción (en la PC sólo con la ventana a la vista).
+    val visible = com.marco.audiopro.ui.components.DesktopWindow.visible
+    val pos by androidx.compose.runtime.produceState(0L, song?.id, playing, visible) {
+        while (true) {
+            value = c.player.positionMs()
+            if (!playing || (c.isDesktop && visible != true)) break
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    val dur = st.durationMs.takeIf { it > 0 } ?: ((song?.duration ?: 0) * 1000L)
+    // Tus números de hoy (si tienes Last.fm).
+    val prefs by c.settings.prefs.collectAsState()
+    val stats = if (prefs.lastFmUser.isNotBlank() && prefs.lastFmKey.isNotBlank()) {
+        (rememberLoad("heroStats" to prefs.lastFmUser) { LfStatsCache.get(c, prefs.lastFmUser, prefs.lastFmKey) }.state.value as? Load.Ok<LfStats>)?.value
+    } else null
+
+    val shape = RoundedCornerShape(28.dp)
     Box(
-        modifier.height(if (wide) 230.dp else 196.dp).shadow(22.dp, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(top, bottom)))
+        modifier.height(if (wide) 250.dp else 210.dp).shadow(24.dp, shape).clip(shape).background(tint)
             .bouncyClick { if (song != null) nav.navigate(PlayerRoute) else fallback?.let { nav.openAlbum(it.id) } },
     ) {
-        Row(Modifier.fillMaxSize().padding(start = 22.dp, top = 20.dp, bottom = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Fondo: la portada enorme y difuminada, más oscura hacia la derecha para que se lea.
+        CoverArt(
+            cover, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f; alpha = 0.6f }
+                .then(if (com.marco.audiopro.platform.supportsBlur) Modifier.blur(70.dp) else Modifier),
+            size = 300, corner = 0.dp,
+        )
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.55f))))
+        Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            SleeveVinyl(cover, playing, Modifier.fillMaxHeight().aspectRatio(1.42f))
+            Spacer(Modifier.width(if (wide) 22.dp else 14.dp))
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     val kicker = when {
@@ -131,99 +177,105 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
                         playing -> "SONANDO AHORA"
                         else -> "EN PAUSA"
                     }
-                    Text(kicker, style = Mono.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp))
-                    Spacer(Modifier.height(6.dp))
+                    Text(kicker, style = Mono.copy(color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, letterSpacing = 1.2.sp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        song?.title ?: fallback?.name ?: "", style = Display.copy(fontSize = if (wide) 26.sp else 21.sp, color = Color.White),
+                        song?.title ?: fallback?.name ?: "", style = Display.copy(fontSize = if (wide) 30.sp else 22.sp, lineHeight = if (wide) 32.sp else 24.sp, letterSpacing = (-0.6).sp, color = Color.White),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        song?.artist ?: fallback?.artist ?: "", fontSize = 14.sp, color = Color.White.copy(alpha = 0.8f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(song?.artist ?: fallback?.artist ?: "", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(46.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color.White)
-                            .bouncyClick { if (song != null) c.player.toggle() else onPlayFallback() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pausa" else "Reproducir", tint = Color.Black, modifier = Modifier.size(26.dp))
+                Column {
+                    if (song != null && dur > 0) {
+                        val f by animateFloatAsState((pos.toFloat() / dur).coerceIn(0f, 1f), tween(500, easing = androidx.compose.animation.core.LinearEasing), label = "heroPos")
+                        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))) {
+                            Box(Modifier.fillMaxWidth(f.coerceAtLeast(0.005f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color.White))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            Text(formatMs(pos), style = Mono.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp), modifier = Modifier.weight(1f))
+                            Text("-" + formatMs((dur - pos).coerceAtLeast(0)), style = Mono.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp))
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
-                    if (song != null) {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            song.formatLabel, style = Mono.copy(color = Color.White, fontSize = 10.sp), maxLines = 1, softWrap = false,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.28f)).padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (song != null) HeroIcon(Icons.Default.SkipPrevious, "Anterior") { c.player.previous() }
+                        Box(
+                            Modifier.padding(horizontal = 6.dp).size(50.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(Color.White)
+                                .bouncyClick { if (song != null) c.player.toggle() else onPlayFallback() },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pausa" else "Reproducir", tint = Color.Black, modifier = Modifier.size(28.dp)) }
+                        if (song != null) HeroIcon(Icons.Default.SkipNext, "Siguiente") { c.player.next() }
+                        Spacer(Modifier.weight(1f))
+                        // Chips: formato y tus números de Last.fm.
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (song != null && wide) HeroChip(song.formatLabel)
+                            stats?.let { s ->
+                                val r = streak(s.daily)
+                                if (r > 0) HeroChip("$r días", Icons.Default.LocalFireDepartment)
+                                HeroChip("Hoy ${s.daily.last()}", Icons.Default.GraphicEq)
+                            }
+                        }
                     }
                 }
             }
-            Turntable(cover, playing, Modifier.fillMaxHeight(if (wide) 0.9f else 1f).aspectRatio(1.15f))
         }
     }
 }
 
-/** Tocadiscos: vinilo con surcos y la portada de etiqueta, que gira a su ritmo; el brazo baja al sonar. */
 @Composable
-private fun Turntable(cover: String?, playing: Boolean, modifier: Modifier) {
+private fun HeroIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
+    Box(Modifier.size(38.dp).clip(CircleShape).bouncyClick(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
+    }
+}
+
+@Composable
+private fun HeroChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.32f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(13.dp)); Spacer(Modifier.width(4.dp)) }
+        Text(text, style = Mono.copy(color = Color.White, fontSize = 10.sp), maxLines = 1, softWrap = false)
+    }
+}
+
+private fun formatMs(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
+
+/**
+ * La portada como funda y el vinilo detrás: al sonar el disco sale hacia la derecha y gira con su
+ * etiqueta (la portada); al pausar se mete otra vez en la funda.
+ */
+@Composable
+private fun SleeveVinyl(cover: String?, playing: Boolean, modifier: Modifier) {
     val angle = remember { mutableFloatStateOf(0f) }
     val animating = rememberAnimating()
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         var last = 0L
         animationFrames(animating) { t ->
-            if (last != 0L) {
-                val dt = ((t - last) / 1_000_000_000f).coerceAtMost(0.05f)
-                angle.floatValue = (angle.floatValue + dt * 100f) % 360f
-            }
+            if (last != 0L) angle.floatValue = (angle.floatValue + ((t - last) / 1_000_000_000f).coerceAtMost(0.05f) * 90f) % 360f
             last = t
         }
     }
-    val arm by animateFloatAsState(if (playing) 25f else 0f, spring(dampingRatio = 0.6f, stiffness = 120f), label = "arm")
-    Box(modifier) {
-        // El disco ocupa la altura, pegado a la izquierda; el brazo vive a la derecha.
-        Box(Modifier.fillMaxHeight().aspectRatio(1f).padding(4.dp)) {
-            Box(
-                Modifier.fillMaxSize().shadow(18.dp, CircleShape).clip(CircleShape)
-                    .graphicsLayer { rotationZ = angle.floatValue },
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFF1E1E1E), Color(0xFF070707)), center, r), r)
-                    var g = r * 0.42f
-                    while (g < r * 0.97f) {
-                        drawCircle(Color.White.copy(alpha = 0.045f), g, style = Stroke(1f))
-                        g += r * 0.035f
-                    }
-                }
-                CoverArt(cover, Modifier.align(Alignment.Center).fillMaxSize(0.38f).clip(CircleShape), size = 200, corner = 200.dp)
-                Box(Modifier.align(Alignment.Center).size(7.dp).clip(CircleShape).background(Color(0xFF0B0B0B)))
-            }
-            // Reflejo fijo encima del disco: así se nota que gira.
+    val out by animateFloatAsState(if (playing) 1f else 0.12f, spring(dampingRatio = 0.72f, stiffness = 120f), label = "vinylOut")
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val side = maxHeight
+        Box(
+            Modifier.size(side).padding(side * 0.04f)
+                .graphicsLayer { translationX = out * side.toPx() * 0.4f; rotationZ = angle.floatValue }
+                .shadow(14.dp, CircleShape).clip(CircleShape),
+        ) {
             Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    Brush.sweepGradient(
-                        0f to Color.Transparent, 0.12f to Color.White.copy(alpha = 0.10f), 0.22f to Color.Transparent,
-                        0.62f to Color.Transparent, 0.72f to Color.White.copy(alpha = 0.07f), 0.82f to Color.Transparent,
-                    ),
-                    size.minDimension / 2,
-                )
+                val r = size.minDimension / 2
+                drawCircle(Brush.radialGradient(listOf(Color(0xFF242428), Color(0xFF060607)), center, r), r)
+                var g = r * 0.42f
+                while (g < r * 0.96f) { drawCircle(Color.White.copy(alpha = 0.05f), g, style = Stroke(1f)); g += r * 0.04f }
             }
+            CoverArt(cover, Modifier.align(Alignment.Center).fillMaxSize(0.36f).clip(CircleShape), size = 200, corner = 200.dp)
+            Box(Modifier.align(Alignment.Center).size(6.dp).clip(CircleShape).background(Color(0xFF0B0B0B)))
         }
-        Canvas(Modifier.fillMaxSize()) {
-            val h = size.height
-            val pivot = Offset(size.width - h * 0.08f, h * 0.08f)
-            val len = h * 0.66f
-            rotate(arm, pivot) {
-                val armColor = Color(0xFFD8D8D8)
-                drawLine(armColor, pivot, Offset(pivot.x, pivot.y + len * 0.82f), strokeWidth = h * 0.028f, cap = StrokeCap.Round)
-                drawLine(armColor, Offset(pivot.x, pivot.y + len * 0.82f), Offset(pivot.x - h * 0.05f, pivot.y + len), strokeWidth = h * 0.028f, cap = StrokeCap.Round)
-                drawLine(Color(0xFF9A9A9A), Offset(pivot.x - h * 0.035f, pivot.y + len * 0.94f), Offset(pivot.x - h * 0.075f, pivot.y + len * 1.04f), strokeWidth = h * 0.05f, cap = StrokeCap.Round)
-            }
-            drawCircle(Color(0xFF2A2A2A), h * 0.075f, pivot)
-            drawCircle(Color(0xFFBDBDBD), h * 0.04f, pivot)
-        }
+        CoverArt(cover, Modifier.size(side).shadow(22.dp, RoundedCornerShape(8.dp)), size = 500, corner = 8.dp)
     }
 }
 
@@ -378,7 +430,7 @@ fun ListeningStatsCard(nav: NavController, wide: Boolean, modifier: Modifier = M
     val c = LocalApp.current
     val prefs by c.settings.prefs.collectAsState()
     if (prefs.lastFmUser.isBlank() || prefs.lastFmKey.isBlank()) return
-    val load = rememberLoad(prefs.lastFmUser to prefs.lastFmKey) { c.lastFm.stats(prefs.lastFmKey, prefs.lastFmUser) }
+    val load = rememberLoad(prefs.lastFmUser to prefs.lastFmKey) { LfStatsCache.get(c, prefs.lastFmUser, prefs.lastFmKey) }
     val stats = (load.state.value as? Load.Ok<LfStats>)?.value
     AnimatedVisibility(stats != null, modifier, enter = fadeIn(tween(400)) + expandVertically(tween(450))) {
         if (stats != null) StatsCardBody(stats, wide) { nav.navigate(LastFmRoute) }

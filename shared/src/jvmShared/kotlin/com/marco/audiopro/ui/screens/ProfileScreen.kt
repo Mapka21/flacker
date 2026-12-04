@@ -1,5 +1,6 @@
 package com.marco.audiopro.ui.screens
 
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -178,6 +179,7 @@ fun ProfileMenuButton(nav: NavController, modifier: Modifier = Modifier) {
             AppMenuDivider()
             AppMenuItem("Perfil", Icons.Default.Person) { go(ProfileRoute) }
             AppMenuItem("Mi Last.fm", Icons.Default.Insights) { go(LastFmRoute) }
+            AppMenuItem("Amigos", Icons.Default.Group) { go(com.marco.audiopro.ui.FriendsRoute) }
             AppMenuDivider()
             AppMenuItem("Ecualizador", Icons.Default.Equalizer) { go(DspRoute) }
             if (c.fixer != null) AppMenuItem("Arreglar metadatos", Icons.Default.AutoFixHigh) { go(FixRoute) }
@@ -275,6 +277,7 @@ fun ProfileScreen(nav: NavController) {
                 lf?.let { "${fmt(it.scrobbles)} scrobbles${it.registered?.let { r -> " · desde ${yearOf(r)}" } ?: ""}" }
                     ?: "Tus números, gráficas, tops y scrobbles, aquí adentro",
             ) { go(LastFmRoute) }
+            ActionRow(Icons.Default.Group, "Amigos", "Lo que están escuchando tus amigos de Last.fm, en vivo") { go(com.marco.audiopro.ui.FriendsRoute) }
 
             // Herramientas.
             SectionHeader("Herramientas")

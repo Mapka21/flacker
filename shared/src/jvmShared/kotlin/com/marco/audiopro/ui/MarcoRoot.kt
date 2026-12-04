@@ -137,6 +137,9 @@ import kotlin.reflect.KClass
 @Serializable data class PlaylistRoute(val id: String)
 @Serializable data object DiscoverRoute
 @Serializable data object LastFmRoute
+/** Tus amigos de Last.fm y el perfil de uno. */
+@Serializable data object FriendsRoute
+@Serializable data class FriendRoute(val name: String)
 /** Álbumes de tu biblioteca por género o por década. */
 @Serializable data class BrowseRoute(val title: String, val genre: String? = null, val fromYear: Int? = null, val toYear: Int? = null)
 /** Artista / álbum del catálogo (Deezer), aunque no esté en tu biblioteca. */
@@ -186,6 +189,8 @@ fun androidx.navigation.NavBackStackEntry.routeObject(): Any? {
             d.hasRoute(ExternalAlbumRoute::class) -> toRoute<ExternalAlbumRoute>()
             d.hasRoute(DiscoverRoute::class) -> DiscoverRoute
             d.hasRoute(LastFmRoute::class) -> LastFmRoute
+            d.hasRoute(FriendsRoute::class) -> FriendsRoute
+            d.hasRoute(FriendRoute::class) -> toRoute<FriendRoute>()
             d.hasRoute(BrowseRoute::class) -> toRoute<BrowseRoute>()
             d.hasRoute(GenresRoute::class) -> GenresRoute
             d.hasRoute(GenreRoute::class) -> toRoute<GenreRoute>()
@@ -262,6 +267,8 @@ fun AppNavHost(nav: NavHostController, modifier: Modifier = Modifier) {
         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id, nav) }
         composable<DiscoverRoute> { DiscoverScreen(nav) }
         composable<LastFmRoute> { LastFmScreen(nav) }
+        composable<FriendsRoute> { com.marco.audiopro.ui.screens.FriendsScreen(nav) }
+        composable<FriendRoute> { com.marco.audiopro.ui.screens.LastFmUserScreen(it.toRoute<FriendRoute>().name, nav) }
         composable<BrowseRoute> { BrowseScreen(it.toRoute<BrowseRoute>(), nav) }
         composable<GenresRoute> { com.marco.audiopro.ui.screens.GenresScreen(nav) }
         composable<GenreRoute> { com.marco.audiopro.ui.screens.GenreScreen(it.toRoute<GenreRoute>().name, nav) }

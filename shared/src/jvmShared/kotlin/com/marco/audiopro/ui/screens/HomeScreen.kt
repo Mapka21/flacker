@@ -190,6 +190,9 @@ fun HomeScreen(nav: NavController) {
                             UnheardPanel(home.unheard, columns = 3, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp).enter(1))
                         }
                         ListeningStatsCard(nav, wide, Modifier.padding(top = 22.dp).enter(2))
+                        // Last.fm en el Inicio: lo que acabas de oír y qué traen tus amigos.
+                        RecentScrobblesRow(nav)
+                        FriendsNowRow(nav)
                         // Destacados grandes, como "Top Picks" de Apple Music.
                         Spacer(Modifier.height(18.dp))
                         ArrowRow(contentPadding = PaddingValues(horizontal = 16.dp), spacing = 14.dp, arrowsOffset = 0.dp) {

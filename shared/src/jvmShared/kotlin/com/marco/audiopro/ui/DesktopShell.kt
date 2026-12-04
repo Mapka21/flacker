@@ -114,6 +114,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -319,6 +320,7 @@ private fun NavRail(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
             RailLink(Icons.Default.Home, "Inicio", dest.isIn(HomeRoute::class)) { nav.openTab(HomeRoute) },
             RailLink(Icons.Default.Explore, "Descubrir", dest.isIn(DiscoverRoute::class)) { nav.openTab(DiscoverRoute) },
             RailLink(Icons.Default.Radio, "Radio", dest.isIn(RadioRoute::class)) { nav.openTab(RadioRoute()) },
+            RailLink(Icons.Default.Group, "Amigos", dest.isIn(FriendsRoute::class) || dest.isIn(FriendRoute::class)) { nav.openTab(FriendsRoute) },
         ),
         listOf(
             RailLink(Icons.Default.Album, "Álbumes", libTab == 0) { nav.openLibrary(0) },

@@ -107,6 +107,13 @@ import java.util.Locale
 
 private val es = Locale.forLanguageTag("es-MX")
 
+/** El perfil de Last.fm de otra persona (un amigo): el mismo panel que el tuyo, sin cambiar usuario. */
+@Composable
+fun LastFmUserScreen(user: String, nav: NavController) {
+    val prefs by LocalApp.current.settings.prefs.collectAsState()
+    Dashboard(user, prefs.lastFmKey, nav, onEdit = null)
+}
+
 /**
  * "Mi Last.fm": tu perfil como en last.fm pero dentro de la app — números, gráficas de cuándo
  * escuchas, tus tops por periodo, géneros, scrobbles recientes y lo que te encanta. Todo lo que
@@ -191,7 +198,7 @@ private val LastFmRed = Color(0xFFD51007)
 // ------------------------------------------------------------------ panel
 
 @Composable
-private fun Dashboard(user: String, key: String, nav: NavController, onEdit: () -> Unit) {
+private fun Dashboard(user: String, key: String, nav: NavController, onEdit: (() -> Unit)?) {
     val c = LocalApp.current
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -213,7 +220,7 @@ private fun Dashboard(user: String, key: String, nav: NavController, onEdit: () 
                 Text(d.message, color = Hifi.TextDim)
                 Row {
                     TextButton(onClick = { dash.retry() }) { Text("Reintentar", color = Hifi.Accent) }
-                    TextButton(onClick = onEdit) { Text("Cambiar usuario / key", color = Hifi.TextDim) }
+                    if (onEdit != null) TextButton(onClick = onEdit) { Text("Cambiar usuario / key", color = Hifi.TextDim) }
                 }
             }
             is Load.Ok -> {
@@ -255,7 +262,7 @@ private fun Dashboard(user: String, key: String, nav: NavController, onEdit: () 
 }
 
 @Composable
-private fun Hero(d: LfDashboard, wide: Boolean, onOpen: () -> Unit, onRefresh: () -> Unit, onEdit: () -> Unit) {
+private fun Hero(d: LfDashboard, wide: Boolean, onOpen: () -> Unit, onRefresh: () -> Unit, onEdit: (() -> Unit)?) {
     val u = d.user
     Box(
         Modifier.fillMaxWidth().statusBarsPadding()
@@ -278,7 +285,7 @@ private fun Hero(d: LfDashboard, wide: Boolean, onOpen: () -> Unit, onRefresh: (
             }
             HeroButton(Icons.Default.Refresh, "Actualizar", onRefresh)
             HeroButton(Icons.AutoMirrored.Filled.OpenInNew, "Abrir en last.fm", onOpen)
-            HeroButton(Icons.Default.Settings, "Cambiar usuario", onEdit)
+            onEdit?.let { HeroButton(Icons.Default.Settings, "Cambiar usuario", it) }
         }
     }
 }
@@ -527,7 +534,7 @@ private fun CoroutineScope.openAlbum(c: AppGraph, nav: NavController, title: Str
 }
 
 /** Si la canción está en tu biblioteca, suena; si no, abre al artista para conocerlo. */
-private fun CoroutineScope.openTrack(c: AppGraph, nav: NavController, title: String, artist: String) = launch {
+internal fun CoroutineScope.openTrack(c: AppGraph, nav: NavController, title: String, artist: String) = launch {
     val song = runCatching {
         c.api.search("$artist $title").song.firstOrNull { normName(it.title) == normName(title) && normName(it.artist ?: "") == normName(artist) }
             ?: c.api.search(title).song.firstOrNull { normName(it.title) == normName(title) && normName(it.artist ?: "") == normName(artist) }
