@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.marco.audiopro.ui.components.AsciiArt
 import com.marco.audiopro.ui.components.AsciiSkull
-import com.marco.audiopro.ui.components.FlackerLogo
 import com.marco.audiopro.ui.components.FlackerMark
 import com.marco.audiopro.ui.components.SkullSplash
 import com.marco.audiopro.ui.theme.MarcoTheme
@@ -37,7 +36,6 @@ class BrandShotsTest {
                 Row(Modifier.fillMaxSize().background(Color.Black).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsciiArt(AsciiSkull.BIG, fontSize = 11.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        FlackerLogo(size = 22.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             listOf(16, 24, 32, 48, 96).forEach { FlackerMark(it.dp) }
                         }
