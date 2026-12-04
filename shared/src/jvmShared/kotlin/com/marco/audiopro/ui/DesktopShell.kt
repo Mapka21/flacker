@@ -113,7 +113,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -152,7 +152,6 @@ import androidx.compose.material.icons.filled.UnfoldMore
 import com.marco.audiopro.ui.components.ConnectGreen
 import com.marco.audiopro.ui.components.DevicesButton
 import com.marco.audiopro.ui.components.RemoteBadge
-import com.marco.audiopro.ui.components.FlackerLogo
 import com.marco.audiopro.ui.components.LyricsPane
 import com.marco.audiopro.ui.components.SegmentedControl
 import com.marco.audiopro.ui.screens.SeekBar
@@ -238,9 +237,7 @@ private fun DesktopShell(nav: NavHostController, onMiniPlayer: (() -> Unit)?) {
         com.marco.audiopro.ui.components.LocalOpenOffline provides { nav.openTab(DownloadsRoute) },
     ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Angosta (p. ej. un monitor vertical): el menú se vuelve una tira de íconos para que la
-        // columna de Reproduciendo siga cabiendo.
-        val rail = maxWidth < 1240.dp
+        // El menú es una tira de íconos: la columna de Reproduciendo cabe desde 1000 dp (monitor vertical incluido).
         val wide = maxWidth >= 1000.dp
         if (!Immersive.on) AmbientBackground(playback.current?.coverArt, intensity = intensity)
         // Con barra de título propia, la tira de arriba (botones de ventana) hace de margen superior.
@@ -251,11 +248,9 @@ private fun DesktopShell(nav: NavHostController, onMiniPlayer: (() -> Unit)?) {
         Row(Modifier.weight(1f).fillMaxWidth().padding(start = p, end = p, bottom = p, top = if (chrome) 0.dp else p)) {
             AnimatedVisibility(
                 !onPlayer,
-                // Sin recortar: abierta sobre el contenido, la barra se sale de su lugar.
-                enter = expandHorizontally(tween(280), clip = false) + fadeIn(),
-                exit = shrinkHorizontally(clip = false) + fadeOut(),
-                modifier = Modifier.zIndex(2f),
-            ) { Row { SidebarSlot(rail, nav, entry, dest); Spacer(Modifier.width(14.dp)) } }
+                enter = expandHorizontally(tween(280)) + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) { Row { NavRail(nav, entry, dest); Spacer(Modifier.width(14.dp)) } }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedVisibility(!onPlayer, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column {
@@ -298,50 +293,20 @@ private fun NavHostController.openLibrary(tab: Int) = navigate(LibraryRoute(tab)
     launchSingleTop = true
 }
 
-/** 0 = textos del menú a la vista; con la barra en íconos se desvanecen. */
-private val LocalSidebarLabels = androidx.compose.runtime.compositionLocalOf { 1f }
+private val RailWidth = 72.dp
+private val RailSlot = 48.dp // botón de 44 + 2 arriba y abajo
+private val RailGroupGap = 18.dp
+private val RailButtonShape = RoundedCornerShape(14.dp)
+
+private data class RailLink(val icon: ImageVector, val label: String, val selected: Boolean, val onClick: () -> Unit)
 
 /**
- * Lugar de la barra lateral. En modo íconos ocupa 72 dp y, al dejar el mouse encima un momento,
- * se abre completa por encima del contenido (sin moverlo) y se cierra al salir.
+ * El menú de la PC: una tira de íconos en tres grupos (Explorar · Biblioteca · Mi música) y abajo
+ * tus playlists con su portada. Al pasar el mouse aparece el nombre flotando a un lado; el
+ * seleccionado lleva una píldora de color que se desliza de uno a otro.
  */
 @Composable
-private fun SidebarSlot(rail: Boolean, nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?) {
-    var hovered by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(hovered, rail) {
-        if (rail && hovered) { kotlinx.coroutines.delay(160); open = true } else open = false
-    }
-    val collapse by animateFloatAsState(if (rail && !open) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 520f), label = "rail")
-    val full = 236.dp
-    val narrow = 72.dp
-    val overlay = rail && collapse < 0.999f
-    Box(Modifier.width(if (rail) narrow else full).fillMaxHeight()) {
-        Box(
-            Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                .width(narrow + (full - narrow) * (1f - collapse)).fillMaxHeight()
-                .then(if (overlay) Modifier.shadow(30.dp * (1f - collapse), PanelShape) else Modifier)
-                .pointerInput(rail) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            when (e.type) {
-                                PointerEventType.Enter -> hovered = true
-                                PointerEventType.Exit -> hovered = false
-                            }
-                        }
-                    }
-                },
-        ) {
-            CompositionLocalProvider(LocalSidebarLabels provides 1f - collapse) {
-                Sidebar(nav, entry, dest, solid = overlay)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?, solid: Boolean = false) {
+private fun NavRail(nav: NavHostController, entry: NavBackStackEntry?, dest: NavDestination?) {
     val c = LocalApp.current
     val libTab = if (dest.isIn(LibraryRoute::class)) runCatching { entry?.toRoute<LibraryRoute>()?.tab }.getOrNull() else null
     val lists by c.playlists.lists.collectAsState()
@@ -349,152 +314,144 @@ private fun Sidebar(nav: NavHostController, entry: NavBackStackEntry?, dest: Nav
     var creating by remember { mutableStateOf(false) }
     if (creating) NewPlaylistFlow(nav) { creating = false }
 
-    val sections = listOf(
-        "Explorar" to listOf(
-            SidebarLink(Icons.Default.Home, "Inicio", dest.isIn(HomeRoute::class)) { nav.openTab(HomeRoute) },
-            SidebarLink(Icons.Default.Explore, "Descubrir", dest.isIn(DiscoverRoute::class)) { nav.openTab(DiscoverRoute) },
-            SidebarLink(Icons.Default.Radio, "Radio", dest.isIn(RadioRoute::class)) { nav.openTab(RadioRoute()) },
+    val groups = listOf(
+        listOf(
+            RailLink(Icons.Default.Home, "Inicio", dest.isIn(HomeRoute::class)) { nav.openTab(HomeRoute) },
+            RailLink(Icons.Default.Explore, "Descubrir", dest.isIn(DiscoverRoute::class)) { nav.openTab(DiscoverRoute) },
+            RailLink(Icons.Default.Radio, "Radio", dest.isIn(RadioRoute::class)) { nav.openTab(RadioRoute()) },
         ),
-        "Biblioteca" to listOf(
-            SidebarLink(Icons.Default.Album, "Álbumes", libTab == 0) { nav.openLibrary(0) },
-            SidebarLink(Icons.Default.Person, "Artistas", libTab == 1) { nav.openLibrary(1) },
-            SidebarLink(Icons.Default.Category, "Géneros", dest.isIn(GenresRoute::class) || dest.isIn(GenreRoute::class)) { nav.openTab(GenresRoute) },
-            SidebarLink(Icons.Default.MusicNote, "Canciones", libTab == 2) { nav.openLibrary(2) },
+        listOf(
+            RailLink(Icons.Default.Album, "Álbumes", libTab == 0) { nav.openLibrary(0) },
+            RailLink(Icons.Default.Person, "Artistas", libTab == 1) { nav.openLibrary(1) },
+            RailLink(Icons.Default.Category, "Géneros", dest.isIn(GenresRoute::class) || dest.isIn(GenreRoute::class)) { nav.openTab(GenresRoute) },
+            RailLink(Icons.Default.MusicNote, "Canciones", libTab == 2) { nav.openLibrary(2) },
         ),
-        "Mi música" to buildList {
-            add(SidebarLink(Icons.Default.Favorite, "Me gusta", dest.isIn(LikedRoute::class)) { nav.openTab(LikedRoute) })
-            add(SidebarLink(Icons.Default.LibraryMusic, "Playlists", libTab == 3) { nav.openLibrary(3) })
-            if (c.downloads != null) {
-                add(SidebarLink(Icons.Default.DownloadForOffline, "Descargas", dest.isIn(DownloadsRoute::class)) { nav.openTab(DownloadsRoute) })
-            }
+        buildList {
+            add(RailLink(Icons.Default.Favorite, "Me gusta", dest.isIn(LikedRoute::class)) { nav.openTab(LikedRoute) })
+            add(RailLink(Icons.Default.LibraryMusic, "Playlists", libTab == 3) { nav.openLibrary(3) })
+            if (c.downloads != null) add(RailLink(Icons.Default.DownloadForOffline, "Descargas", dest.isIn(DownloadsRoute::class)) { nav.openTab(DownloadsRoute) })
         },
     )
 
-    val labels = LocalSidebarLabels.current
     Column(
-        Modifier.fillMaxSize()
-            // Abierta encima del contenido: más sólida para que se lea.
-            .then(if (solid) Modifier.glass(PanelShape, Color.Black.copy(alpha = 0.82f)) else Modifier.panel())
-            .clip(PanelShape).padding(vertical = 22.dp),
+        Modifier.width(RailWidth).fillMaxHeight().panel().padding(top = 16.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // El logo también sirve para arrastrar la ventana.
-        FlackerLogo(Modifier.padding(start = 20.dp, end = 22.dp, bottom = 8.dp).windowDragArea(), textAlpha = labels)
-        LazyColumn(Modifier.weight(1f)) {
-            item { SidebarNavigation(sections) }
-            item {
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("Tus playlists", Modifier.weight(1f))
-                    Tip("Nueva playlist") {
-                        Box(
-                            Modifier.padding(end = 18.dp).size(26.dp).clip(CircleShape).background(Hifi.Glass)
-                                .bouncyClick { creating = true },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Default.Add, "Nueva playlist", tint = Hifi.TextDim, modifier = Modifier.size(16.dp)) }
-                    }
-                }
-            }
+        Spacer(Modifier.height(4.dp))
+        RailNav(groups)
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.width(28.dp).height(1.dp).background(Hifi.Line.copy(alpha = 0.7f)))
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
             items(lists, key = { it.id }) { p ->
                 val sel = dest.isIn(PlaylistRoute::class) && runCatching { entry?.toRoute<PlaylistRoute>()?.id }.getOrNull() == p.id
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 1.dp).fillMaxWidth().hoverHighlight(sel)
-                        .bouncyClick { nav.openPlaylist(p.id) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                RailPlaylist(p.name, p.coverArt, CustomCovers.playlist(p.id), sel) { nav.openPlaylist(p.id) }
+            }
+            item(key = "new") {
+                RailTip("Nueva playlist") {
+                    Box(
+                        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Hifi.Glass).bouncyClick { creating = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Default.Add, "Nueva playlist", tint = Hifi.TextDim, modifier = Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+}
+
+/** Los grupos de íconos con la píldora de selección que se desliza entre ellos. */
+@Composable
+private fun RailNav(groups: List<List<RailLink>>) {
+    val density = LocalDensity.current
+    var index = 0
+    var target: Float? = null
+    groups.forEachIndexed { g, links ->
+        links.forEach { l ->
+            if (l.selected) target = with(density) { (RailSlot * index + RailGroupGap * g + 2.dp).toPx() }
+            index++
+        }
+    }
+    val y = remember { Animatable(target ?: 0f) }
+    LaunchedEffect(target) { target?.let { y.animateTo(it, spring(dampingRatio = 0.72f, stiffness = 900f)) } }
+    val shown by animateFloatAsState(if (target == null) 0f else 1f, tween(160), label = "railPill")
+    Box(Modifier.width(RailWidth)) {
+        Box(
+            Modifier.align(Alignment.TopCenter).offset { IntOffset(0, y.value.roundToInt()) }.size(44.dp)
+                .graphicsLayer { alpha = shown }.glass(RailButtonShape, Hifi.Accent.copy(alpha = 0.18f)),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(RailWidth)) {
+            groups.forEachIndexed { g, links ->
+                if (g > 0) Spacer(Modifier.height(RailGroupGap))
+                links.forEach { RailItem(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(link: RailLink) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val tint by animateColorAsState(if (link.selected) Hifi.Accent else if (hovered) Hifi.Text else Hifi.OnArt, tween(160), label = "railTint")
+    val bg by animateColorAsState(if (hovered && !link.selected) Hifi.Glass else Color.Transparent, tween(160), label = "railBg")
+    Box(Modifier.padding(vertical = 2.dp)) {
+        RailTip(link.label, hovered) {
+            Box(
+                Modifier.size(44.dp).clip(RailButtonShape).background(bg).hoverable(hover)
+                    .semantics { selected = link.selected }.bouncyClick(onClick = link.onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(link.icon, link.label, tint = tint, modifier = Modifier.size(21.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun RailPlaylist(name: String, cover: String?, customKey: String, selected: Boolean, onClick: () -> Unit) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val ring by animateColorAsState(if (selected) Hifi.Accent else Color.Transparent, tween(160), label = "railRing")
+    RailTip(name, hovered) {
+        Box(
+            Modifier.size(38.dp).hoverable(hover).border(2.dp, ring, RoundedCornerShape(11.dp)).padding(if (selected) 3.dp else 0.dp)
+                .bouncyClick(onClick = onClick),
+        ) { CoverArt(cover, Modifier.fillMaxSize(), size = 120, corner = 9.dp, customKey = customKey) }
+    }
+}
+
+/**
+ * El nombre de un ícono: una píldora que sale flotando a la derecha (encima de todo) mientras el
+ * mouse está sobre él. Sin [hovered] detecta el hover por su cuenta.
+ */
+@Composable
+private fun RailTip(label: String, hovered: Boolean? = null, content: @Composable () -> Unit) {
+    val own = remember { MutableInteractionSource() }
+    val ownHover by own.collectIsHoveredAsState()
+    val show = hovered ?: ownHover
+    val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    state.targetState = show
+    Box(if (hovered == null) Modifier.hoverable(own) else Modifier, contentAlignment = Alignment.Center) {
+        content()
+        if (state.currentState || state.targetState) {
+            val dx = with(LocalDensity.current) { 52.dp.roundToPx() }
+            androidx.compose.ui.window.Popup(alignment = Alignment.CenterStart, offset = IntOffset(dx, 0)) {
+                AnimatedVisibility(
+                    state,
+                    enter = fadeIn(tween(70)) + slideInHorizontally(spring(dampingRatio = 0.7f, stiffness = 1400f)) { -it / 4 },
+                    exit = fadeOut(tween(60)),
                 ) {
-                    CoverArt(p.coverArt, Modifier.size(28.dp), size = 120, corner = 6.dp, customKey = CustomCovers.playlist(p.id))
-                    Spacer(Modifier.width(10.dp))
                     Text(
-                        p.name, fontSize = 13.sp, color = if (sel) Hifi.Text else Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = labels },
+                        label, color = Hifi.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.shadow(12.dp, RoundedCornerShape(10.dp)).glass(RoundedCornerShape(10.dp), Hifi.PanelHi.copy(alpha = 0.97f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
             }
         }
-    }
-}
-
-private val SidebarHeadingHeight = 30.dp
-private val SidebarRowHeight = 36.dp
-private val SidebarItemShape = RoundedCornerShape(12.dp)
-
-private data class SidebarLink(val icon: ImageVector, val label: String, val selected: Boolean, val onClick: () -> Unit)
-
-@Composable
-private fun SidebarNavigation(sections: List<Pair<String, List<SidebarLink>>>) {
-    val density = LocalDensity.current
-    val selectedGroup = sections.indexOfFirst { (_, links) -> links.any { it.selected } }
-    val selectedOffset = sections.getOrNull(selectedGroup)?.let { (_, links) ->
-        val previousRows = sections.take(selectedGroup).sumOf { it.second.size }
-        val selectedRow = previousRows + links.indexOfFirst { it.selected }
-        with(density) {
-            (SidebarHeadingHeight.roundToPx() * (selectedGroup + 1) + SidebarRowHeight.roundToPx() * selectedRow).toFloat()
-        }
-    }
-    val indicatorY = remember { Animatable(selectedOffset ?: 0f) }
-    LaunchedEffect(selectedOffset) {
-        if (selectedOffset != null) indicatorY.animateTo(selectedOffset, spring(dampingRatio = 0.88f, stiffness = 440f))
-    }
-    val indicatorAlpha by animateFloatAsState(if (selectedOffset == null) 0f else 1f, tween(140), label = "sidebarIndicator")
-
-    Box(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier.offset { IntOffset(0, indicatorY.value.roundToInt()) }
-                .fillMaxWidth().height(SidebarRowHeight)
-                .padding(horizontal = 10.dp, vertical = 1.dp)
-                .graphicsLayer { alpha = indicatorAlpha }
-                .glass(SidebarItemShape, Hifi.Accent.copy(alpha = 0.16f)),
-        )
-        Column {
-            sections.forEach { (title, links) ->
-                SectionLabel(title)
-                links.forEach { SidebarItem(it) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    val labels = LocalSidebarLabels.current
-    Box(modifier.height(SidebarHeadingHeight).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) {
-        Text(
-            text,
-            style = Mono.copy(color = Hifi.OnArt, fontSize = 11.5.sp, letterSpacing = 0.4.sp),
-            modifier = Modifier.semantics { heading() }.graphicsLayer { alpha = labels },
-        )
-        // En íconos: una rayita en lugar del título de la sección.
-        if (labels < 1f) Box(
-            Modifier.padding(start = 4.dp).width(16.dp).height(2.dp).graphicsLayer { alpha = 1f - labels }
-                .clip(RoundedCornerShape(1.dp)).background(Hifi.OnArt.copy(alpha = 0.5f)),
-        )
-    }
-}
-
-@Composable
-private fun SidebarItem(link: SidebarLink) {
-    val hover = remember { MutableInteractionSource() }
-    val hovered by hover.collectIsHoveredAsState()
-    val color by animateColorAsState(if (link.selected) Hifi.Accent else if (hovered) Hifi.Text else Hifi.OnArt, tween(160), label = "side")
-    val bg by animateColorAsState(
-        if (hovered && !link.selected) Hifi.Glass else Color.Transparent, tween(160), label = "sideBg",
-    )
-    Row(
-        Modifier.fillMaxWidth().height(SidebarRowHeight)
-            .padding(horizontal = 10.dp, vertical = 1.dp)
-            .clip(SidebarItemShape)
-            .background(bg)
-            .hoverable(hover)
-            .semantics { selected = link.selected }
-            .bouncyClick(onClick = link.onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(link.icon, link.label, tint = color, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(13.dp))
-        Text(
-            link.label, color = if (link.selected || hovered) Hifi.Text else Hifi.OnArt, fontSize = 14.sp,
-            fontWeight = if (link.selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false,
-            modifier = LocalSidebarLabels.current.let { a -> Modifier.graphicsLayer { alpha = a } },
-        )
     }
 }
 

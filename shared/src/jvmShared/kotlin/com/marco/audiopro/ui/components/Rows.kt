@@ -111,7 +111,7 @@ fun ArrowRow(
  */
 fun Modifier.wheelScrollsSideways(state: ScrollableState): Modifier = composed {
     val scope = rememberCoroutineScope()
-    val notch = with(LocalDensity.current) { 120.dp.toPx() }
+    val notch = with(LocalDensity.current) { 110.dp.toPx() }
     val pending = remember { floatArrayOf(0f) }
     val job = remember { arrayOfNulls<Job>(1) }
     pointerInput(state) {
@@ -131,7 +131,7 @@ fun Modifier.wheelScrollsSideways(state: ScrollableState): Modifier = composed {
                     // Cada cuadro avanza una parte de lo que falta: arranca rápido y frena suave.
                     while (abs(pending[0]) > 0.5f) {
                         withFrameNanos { }
-                        val step = pending[0] * 0.2f
+                        val step = pending[0] * 0.38f
                         val used = state.scrollBy(step)
                         pending[0] = if (abs(used) < 0.01f) 0f else pending[0] - step
                     }
@@ -148,12 +148,12 @@ fun Modifier.wheelScrollsSideways(state: ScrollableState): Modifier = composed {
 fun Modifier.appear(order: Int = 0): Modifier = composed {
     val p = remember { Animatable(0f) }
     // El retraso va dentro de la animación (no con delay()): así todo corre con el reloj de cuadros.
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(420, delayMillis = order.coerceAtMost(12) * 25, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(260, delayMillis = order.coerceAtMost(10) * 15, easing = FastOutSlowInEasing)) }
     graphicsLayer {
         alpha = p.value
-        val s = 0.9f + 0.1f * p.value
+        val s = 0.95f + 0.05f * p.value
         scaleX = s; scaleY = s
-        translationY = (1f - p.value) * 18.dp.toPx()
+        translationY = (1f - p.value) * 10.dp.toPx()
     }
 }
 

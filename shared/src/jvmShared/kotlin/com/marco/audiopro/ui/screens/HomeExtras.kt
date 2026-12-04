@@ -72,7 +72,10 @@ import com.marco.audiopro.ui.components.bouncyClick
 import com.marco.audiopro.ui.components.coverColors
 import com.marco.audiopro.ui.components.glass
 import com.marco.audiopro.ui.components.rememberAnimating
-import com.marco.audiopro.ui.components.wheelScrollsSideways
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.marco.audiopro.ui.components.rememberLoad
 import com.marco.audiopro.ui.openAlbum
 import com.marco.audiopro.ui.theme.Display
@@ -88,10 +91,10 @@ import java.util.Locale
  */
 fun Modifier.enter(order: Int): Modifier = composed {
     val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(520, delayMillis = order * 70, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(320, delayMillis = order * 40, easing = FastOutSlowInEasing)) }
     graphicsLayer {
         alpha = p.value
-        translationY = (1f - p.value) * 28.dp.toPx()
+        translationY = (1f - p.value) * 16.dp.toPx()
     }
 }
 
@@ -245,52 +248,118 @@ fun UnheardPanel(albums: List<Album>, columns: Int, nav: NavController, onPlay: 
 }
 
 /**
- * Carrusel: se mueve con la rueda del mouse (o el dedo) y se acomoda solo en un disco; el que
- * queda al centro se ve más grande y nítido, los de las orillas más chicos y tenues.
+ * Carrusel tipo Cover Flow: el disco del centro de frente y grande; los demás se encogen, se
+ * enciman hacia el centro y giran en 3D. Cada muesca de la rueda pasa uno (en la orilla la rueda
+ * vuelve a bajar la página), con el dedo se acomoda solo, en la PC avanza solo cada 4 s mientras no
+ * lo tocas, y abajo unos puntos dicen dónde vas. Clic en uno de lado lo trae al centro; en el del
+ * centro abre el disco.
  */
 @Composable
-private fun UnheardCarousel(albums: List<Album>, columns: Int, nav: NavController) {
+private fun UnheardCarousel(albums: List<Album>, @Suppress("UNUSED_PARAMETER") columns: Int, nav: NavController) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val desktop = LocalApp.current.isDesktop
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 12.dp
-        val item = (maxWidth - gap * (columns - 1)) / columns
-        androidx.compose.foundation.lazy.LazyRow(
-            state = state,
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state),
-            modifier = if (desktop) Modifier.wheelScrollsSideways(state) else Modifier,
-        ) {
-            items(albums.size, key = { albums[it].id }) { i ->
-                val a = albums[i]
-                // Qué tan lejos del centro del carrusel está (0 = al centro, 1 = en la orilla).
-                val focus by remember {
-                    androidx.compose.runtime.derivedStateOf {
-                        val info = state.layoutInfo
-                        val v = info.visibleItemsInfo.firstOrNull { x -> x.index == i } ?: return@derivedStateOf 1f
-                        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                        (kotlin.math.abs(v.offset + v.size / 2f - center) / ((info.viewportEndOffset - info.viewportStartOffset) / 2f)).coerceIn(0f, 1f)
+    var hovered by remember { mutableStateOf(false) }
+    // El disco más cerca del centro.
+    val center by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val info = state.layoutInfo
+            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+            info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - mid) }?.index ?: 0
+        }
+    }
+    var target by remember { mutableStateOf(0) }
+    fun go(i: Int) {
+        target = i.coerceIn(0, albums.lastIndex)
+        scope.launch { state.animateScrollToItem(target) }
+    }
+    // Avanza solo (sólo con la ventana a la vista en la PC; en el celular se desliza con el dedo).
+    LaunchedEffect(hovered, albums.size) {
+        if (!desktop || hovered || albums.size < 2) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(4000)
+            if (com.marco.audiopro.ui.components.DesktopWindow.visible == true) go(if (center >= albums.lastIndex) 0 else center + 1)
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Column(Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val item = minOf(maxWidth * 0.46f, 190.dp)
+            val side = ((maxWidth - item) / 2).coerceAtLeast(0.dp)
+            val slot = with(density) { (item + 8.dp).toPx() }
+            androidx.compose.foundation.lazy.LazyRow(
+                state = state,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state),
+                modifier = Modifier.fillMaxWidth()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                when (e.type) {
+                                    androidx.compose.ui.input.pointer.PointerEventType.Enter -> hovered = true
+                                    androidx.compose.ui.input.pointer.PointerEventType.Exit -> hovered = false
+                                    androidx.compose.ui.input.pointer.PointerEventType.Scroll -> {
+                                        val ch = e.changes.firstOrNull() ?: continue
+                                        val d = ch.scrollDelta.let { if (kotlin.math.abs(it.x) > kotlin.math.abs(it.y)) it.x else it.y }
+                                        val from = if (state.isScrollInProgress) target else center
+                                        if (d > 0 && from < albums.lastIndex) { ch.consume(); go(from + 1) }
+                                        else if (d < 0 && from > 0) { ch.consume(); go(from - 1) }
+                                    }
+                                }
+                            }
+                        }
+                    },
+            ) {
+                items(albums.size, key = { albums[it].id }) { i ->
+                    val a = albums[i]
+                    // Dónde está respecto al centro, en discos (negativo = a la izquierda).
+                    val d by remember {
+                        androidx.compose.runtime.derivedStateOf {
+                            val info = state.layoutInfo
+                            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                            val v = info.visibleItemsInfo.firstOrNull { x -> x.index == i } ?: return@derivedStateOf 3f
+                            (v.offset + v.size / 2f - mid) / slot
+                        }
+                    }
+                    Column(
+                        Modifier.width(item)
+                            .zIndex(-kotlin.math.abs(d))
+                            .graphicsLayer {
+                                val ad = kotlin.math.abs(d).coerceAtMost(2.5f)
+                                val s = 1f - 0.17f * ad.coerceAtMost(1.4f)
+                                scaleX = s; scaleY = s
+                                rotationY = (-d).coerceIn(-1f, 1f) * 52f
+                                translationX = -kotlin.math.sign(d) * ad * slot * 0.36f
+                                cameraDistance = 14f * density.density
+                                alpha = 1f - 0.28f * (ad / 2.5f)
+                            }
+                            .bouncyClick { if (i == center) nav.openAlbum(a.id) else go(i) },
+                    ) {
+                        CoverArt(a.coverArt, Modifier.fillMaxWidth().aspectRatio(1f).shadow(18.dp, RoundedCornerShape(12.dp)), size = 400, corner = 12.dp)
+                        Spacer(Modifier.height(8.dp))
+                        // El nombre sólo del de en medio.
+                        Column(Modifier.graphicsLayer { alpha = (1f - kotlin.math.abs(d) * 1.6f).coerceIn(0f, 1f) }) {
+                            Text(a.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(a.artist ?: "", fontSize = 11.sp, color = Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                Column(
-                    Modifier.width(item).enter(3 + i.coerceAtMost(5))
-                        .graphicsLayer {
-                            val s = 1f - 0.12f * focus
-                            scaleX = s; scaleY = s
-                            alpha = 1f - 0.35f * focus
-                        }
-                        .bouncyClick { nav.openAlbum(a.id) },
-                ) {
-                    CoverArt(a.coverArt, Modifier.fillMaxWidth().aspectRatio(1f).shadow(12.dp, RoundedCornerShape(12.dp)), size = 300, corner = 12.dp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(a.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(a.artist ?: "", fontSize = 11.sp, color = Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            }
+        }
+        // Puntos: el actual se alarga.
+        if (albums.size > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            albums.indices.forEach { i ->
+                val w by animateFloatAsState(if (i == center) 18f else 6f, spring(dampingRatio = 0.7f, stiffness = 800f), label = "dot")
+                Box(
+                    Modifier.padding(horizontal = 2.5.dp).width(w.dp).height(6.dp).clip(CircleShape)
+                        .background(if (i == center) Hifi.Text else Hifi.TextFaint.copy(alpha = 0.5f)),
+                )
             }
         }
     }
 }
-
 /** Días seguidos escuchando, contando hacia atrás desde hoy (si hoy aún no, desde ayer). */
 internal fun streak(daily: IntArray): Int {
     var i = daily.lastIndex

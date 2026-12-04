@@ -92,38 +92,50 @@ fun DrawScope.drawSkull(center: Offset, height: Float, color: Color = BrandColor
     drawJollyRoger(center, height, color, bones)
 }
 
-/** Ícono de la app: cuadro negro con la calavera blanca. */
+/** Ícono de la app: un vinilo negro con la calavera de etiqueta. */
 @Composable
 fun FlackerMark(size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) { drawFlackerMark(Offset.Zero, this.size.minDimension) }
 }
 
-/** El ícono dibujado en cualquier lienzo (también en las imágenes para compartir). */
+/**
+ * El ícono dibujado en cualquier lienzo (también en las imágenes para compartir y los íconos de
+ * Windows/Android): un vinilo negro con surcos y un reflejo, y la calavera pirata oscura sobre la
+ * etiqueta blanca del centro. Lo pirata y la música en una sola figura.
+ */
 fun DrawScope.drawFlackerMark(at: Offset, s: Float) {
-    val corner = CornerRadius(s * 0.26f)
-    drawRoundRect(Brush.verticalGradient(listOf(BrandColors.Graphite, BrandColors.Ink), at.y, at.y + s), at, Size(s, s), corner)
-    drawRoundRect(Color.White.copy(alpha = 0.10f), at, Size(s, s), corner, style = Stroke(maxOf(1f, s * 0.02f)))
-    drawSkull(at + Offset(s / 2, s / 2), s * 0.78f, glow = s >= 40f)
+    val c = at + Offset(s / 2, s / 2)
+    val r = s / 2
+    // El disco: negro con un poco de volumen.
+    drawCircle(Brush.radialGradient(0f to Color(0xFF2A2A30), 0.55f to Color(0xFF111114), 1f to Color(0xFF050506), center = c, radius = r), r, c)
+    // Surcos (sólo donde se alcanzan a ver).
+    if (s >= 28f) {
+        val step = maxOf(1.6f, r * 0.05f)
+        var g = r * 0.56f
+        while (g < r * 0.93f) {
+            drawCircle(Color.White.copy(alpha = 0.055f), g, c, style = Stroke(maxOf(0.6f, s * 0.004f)))
+            g += step
+        }
+    }
+    // Reflejo: dos gajos de luz encontrados, como un disco bajo una lámpara.
+    drawCircle(
+        Brush.sweepGradient(
+            0f to Color.Transparent, 0.07f to Color.White.copy(alpha = 0.13f), 0.15f to Color.Transparent,
+            0.5f to Color.Transparent, 0.57f to Color.White.copy(alpha = 0.09f), 0.65f to Color.Transparent,
+            center = c,
+        ),
+        r * 0.97f, c,
+    )
+    // Orilla.
+    val rim = maxOf(1f, s * 0.016f)
+    drawCircle(Color.White.copy(alpha = 0.16f), r - rim / 2, c, style = Stroke(rim))
+    // Etiqueta blanca con la calavera oscura.
+    val label = r * 0.5f
+    drawCircle(BrandColors.White, label, c)
+    drawCircle(Color.Black.copy(alpha = 0.10f), label, c, style = Stroke(maxOf(0.8f, s * 0.008f)))
+    drawSkull(c + Offset(0f, label * 0.02f), label * 1.32f, color = BrandColors.Ink, bones = BrandColors.Graphite)
 }
 
-/** Logo: el ícono y "FLACKER" en mayúsculas espaciadas, con el 333 chiquito. */
-@Composable
-fun FlackerLogo(modifier: Modifier = Modifier, size: TextUnit = 19.sp, textAlpha: Float = 1f) {
-    val mark = with(LocalDensity.current) { (size * 1.7f).toDp() }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        FlackerMark(mark)
-        Spacer(Modifier.width(mark * 0.36f))
-        Text(
-            modifier = Modifier.graphicsLayer { alpha = textAlpha },
-            text =
-            buildAnnotatedString {
-                append("FLACKER")
-                withStyle(SpanStyle(fontSize = size * 0.48f, color = BrandColors.Bone, baselineShift = BaselineShift(0.9f), letterSpacing = size * 0.04f)) { append(" 333") }
-            },
-            style = Display.copy(fontSize = size, fontWeight = FontWeight.Black, letterSpacing = size * 0.14f, color = BrandColors.White),
-        )
-    }
-}
 
 /**
  * La calavera pirata hecha de letras y números al azar (de [JollyRoger]).
