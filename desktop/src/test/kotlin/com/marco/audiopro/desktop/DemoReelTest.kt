@@ -109,80 +109,88 @@ class DemoReelTest {
                 "home" to { openTab(HomeRoute) }, "albums" to { navigate(com.marco.audiopro.ui.LibraryRoute(0)) },
                 "album" to { navigate(com.marco.audiopro.ui.AlbumRoute(album.id)) }, "player" to { navigate(PlayerRoute) },
                 "eq" to { navigate(DspRoute) }, "lastfm" to { navigate(LastFmRoute) },
+                "genres" to { navigate(com.marco.audiopro.ui.GenresRoute) }, "liked" to { navigate(com.marco.audiopro.ui.LikedRoute) },
             )) { go(r); rec.idle(3500); rec.still(name) }
             go { navigate(DspRoute) }; rec.idle(1500); rec.clip("probe-scroll"); rec.scroll(560f, 420f, Spots.eqScroll, 600); rec.hold(800); rec.still("eq-scrolled")
             rec.close(); graph.shutdown(); return
         }
 
-        // 5 (se graba primero). Mi Last.fm: tarda en cargar y cada entrada nueva vuelve a leer, así
-        // que se carga una vez y se regresa a ella con "atrás": los números cuentan y la racha entra.
         // Poner el disco con clics de verdad (player.play desde aquí no le gana a la cola restaurada):
-        // Álbumes → primera portada → Reproducir, igual que en la toma 2. Sin grabar.
+        // Álbumes → primera portada → Reproducir. Sin grabar.
         go { navigate(com.marco.audiopro.ui.LibraryRoute(0)) }; rec.idle(3000)
         rec.cursorAt(Spots.albumCard.x, Spots.albumCard.y); rec.click(); rec.idle(3000)
         rec.cursorAt(Spots.playBtn.x, Spots.playBtn.y); rec.click(); rec.idle(3000)
-        // Luego Last.fm encima (para regresar a ella con "atrás") y el EQ encima de Last.fm.
+        // Last.fm encima (para regresar a ella con "atrás") y el EQ encima de Last.fm.
         go { navigate(LastFmRoute) }; rec.idle(30000)
         go { navigate(DspRoute) }; rec.idle(4000)
-        rec.cursorAt(900f, 600f)
-        rec.clip("05-lastfm")
-        go { popBackStack() }
-        rec.move(520f, 260f, 1500); rec.hold(1500)
-        rec.scroll(560f, 420f, 5f, 900); rec.hold(1800)
 
-        // 1. Inicio: entra en cascada, el vinilo gira, las barras crecen.
+        // 6 (se graba primero). Mi Last.fm: los números cuentan y la racha entra.
+        rec.cursorAt(900f, 600f)
+        rec.clip("06-lastfm")
+        go { popBackStack() }
+        rec.move(560f, 300f, 1500); rec.hold(1300)
+        rec.scroll(560f, 420f, 5f, 900); rec.hold(1500)
+
+        // 1. Inicio: el vinilo sale de la funda y gira; el carrusel avanza con la rueda.
         go { navigate(DspRoute) }; rec.idle(800)
-        rec.cursorAt(640f, 520f)
+        rec.cursorAt(640f, 600f)
         rec.clip("01-home")
         go { openTab(HomeRoute) }
-        rec.move(760f, 250f, 1400)
-        rec.hold(2200)
-        rec.move(110f, 262f, 900) // hacia "Álbumes" en la barra lateral
-        rec.hold(300)
+        rec.move(420f, 210f, 1300); rec.hold(1600)
+        rec.move(Spots.carousel.x, Spots.carousel.y, 900)
+        rec.scroll(Spots.carousel.x, Spots.carousel.y, 1f, 200); rec.hold(700)
+        rec.scroll(Spots.carousel.x, Spots.carousel.y, 1f, 200); rec.hold(900)
 
-        // 2. Barra lateral → Álbumes → un disco.
-        rec.clip("02-library")
-        rec.click(); rec.hold(1400)
-        rec.move(Spots.albumCard.x, Spots.albumCard.y, 800); rec.click(); rec.hold(1200)
-        rec.move(Spots.playBtn.x, Spots.playBtn.y, 700); rec.click(); rec.hold(1300)
+        // 2. Menú de íconos → Álbumes → un disco (página nueva) → Reproducir.
+        rec.clip("02-album")
+        rec.move(Spots.railAlbums.x, Spots.railAlbums.y, 800); rec.hold(300); rec.click(); rec.hold(1100)
+        rec.move(Spots.albumCard.x, Spots.albumCard.y, 800); rec.click(); rec.hold(1300)
+        rec.move(Spots.playBtn.x, Spots.playBtn.y, 700); rec.click(); rec.hold(900)
 
-        // 3. Reproduciendo, en grande.
-        rec.clip("03-player")
-        go { navigate(PlayerRoute) }
-        rec.move(640f, 420f, 1200); rec.hold(3000)
+        // 3. Agregar a playlist como Spotify: pasar por una canción → + → tus playlists (sin elegir ninguna).
+        rec.clip("03-add")
+        rec.move(Spots.trackRow.x, Spots.trackRow.y, 700); rec.hold(500)
+        rec.move(Spots.trackPlus.x, Spots.trackPlus.y, 600); rec.hold(250); rec.click(); rec.hold(1800)
+        rec.ui { nav!!.navigate(com.marco.audiopro.ui.GenresRoute) } // cierra el menú sin agregar nada
+        rec.hold(200)
 
-        // 4. Ecualizador: arrastrar dos píldoras y elegir un preset.
-        rec.clip("04-eq")
+        // 4. Géneros: tarjetas de color y pestañas por familia.
+        rec.clip("04-genres")
+        rec.move(Spots.genreTile.x, Spots.genreTile.y, 900); rec.hold(900)
+        rec.move(Spots.genreChip.x, Spots.genreChip.y, 800); rec.click(); rec.hold(1800)
+
+        // 5. Ecualizador: arrastrar dos píldoras.
+        rec.clip("05-eq")
         go { navigate(DspRoute) }
-        rec.hold(900)
+        rec.hold(800)
         rec.scroll(560f, 420f, Spots.eqScroll, 600)
         rec.drag(Spots.eqPillA.x, Spots.eqPillA.y, Spots.eqPillA.y - 60f, 900)
         rec.drag(Spots.eqPillB.x, Spots.eqPillB.y, Spots.eqPillB.y + 50f, 900)
-        rec.hold(1200)
+        rec.hold(900)
 
-        // 6. Te avisa y se actualiza sola.
-        rec.clip("06-update")
+        // 7. Te avisa y se actualiza sola.
+        rec.clip("07-update")
         go { openTab(HomeRoute) }
         rec.hold(900)
         val st = Updates::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(graph.updates) as MutableStateFlow<UpdateState>
-        st.value = UpdateState.Available(com.marco.audiopro.core.AppRelease("3.4", "v3.4 — Se actualiza sola", "", null, null))
+        val rel = com.marco.audiopro.core.AppRelease("3.5", "v3.5 — Nuevo diseño, Amigos y más", "", null, null)
+        st.value = UpdateState.Available(rel)
         rec.hold(700)
         rec.move(Spots.updateBtn.x, Spots.updateBtn.y, 900); rec.hold(400)
-        rec.ui { st.value = UpdateState.Downloading(com.marco.audiopro.core.AppRelease("3.4", "", "", null, null), 0f) }
-        for (i in 1..40) { rec.ui { st.value = UpdateState.Downloading(com.marco.audiopro.core.AppRelease("3.4", "", "", null, null), i / 40f) }; rec.frames(1) }
+        for (i in 0..40) { rec.ui { st.value = UpdateState.Downloading(rel, i / 40f) }; rec.frames(1) }
         rec.hold(600)
         st.value = UpdateState.Idle
         rec.hold(400)
 
-        // 7. Pantalla completa con visualizador.
-        rec.clip("07-immersive")
+        // 8. Pantalla completa con visualizador.
+        rec.clip("08-immersive")
         rec.cursorHidden = true
         com.marco.audiopro.ui.Immersive.on = true
         rec.hold(5000)
         com.marco.audiopro.ui.Immersive.on = false
         rec.close()
 
-        // 8. El celular: la misma app.
+        // 9. El celular: la misma app.
         val phoneGraph: AppGraph = object : AppGraph by graph { override val isDesktop = false }
         var pnav: NavHostController? = null
         val pd = 2.5f
@@ -193,7 +201,7 @@ class DemoReelTest {
         phone.cursorHidden = true
         phone.idle(8000)
         phone.ui { pnav!!.navigate(DspRoute) }; phone.idle(1000)
-        phone.clip("08-phone")
+        phone.clip("09-phone")
         phone.ui { pnav!!.openTab(HomeRoute) }
         phone.hold(3000)
         phone.scroll(206f, 600f, 6f, 900)
@@ -204,12 +212,18 @@ class DemoReelTest {
 
     /** Dónde están los botones (dp, en la ventana de 1280×720). Se ajustan con MARCO_DEMO_PROBE. */
     private object Spots {
-        val albumCard = Offset(350f, 320f)
-        val playBtn = Offset(360f, 348f)
+        val railAlbums = Offset(50f, 266f)
+        val albumCard = Offset(186f, 320f)
+        val playBtn = Offset(216f, 390f)
+        val trackRow = Offset(500f, 514f)
+        val trackPlus = Offset(842f, 514f)
+        val carousel = Offset(640f, 460f)
+        val genreTile = Offset(768f, 340f)
+        val genreChip = Offset(468f, 202f)
         const val eqScroll = 4f
-        val eqPillA = Offset(412f, 575f)
-        val eqPillB = Offset(636f, 575f)
-        val updateBtn = Offset(820f, 112f)
+        val eqPillA = Offset(248f, 580f)
+        val eqPillB = Offset(474f, 580f)
+        val updateBtn = Offset(800f, 106f)
     }
 }
 

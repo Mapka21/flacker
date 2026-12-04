@@ -156,10 +156,12 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
     } else null
 
     val shape = RoundedCornerShape(28.dp)
-    Box(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.height(if (wide) 250.dp else 210.dp).shadow(24.dp, shape).clip(shape).background(tint)
             .bouncyClick { if (song != null) nav.navigate(PlayerRoute) else fallback?.let { nav.openAlbum(it.id) } },
     ) {
+        // Angosto: la funda más chica y el disco asoma menos, para que el título quepa.
+        val narrow = maxWidth < 620.dp
         // Fondo: la portada enorme y difuminada, más oscura hacia la derecha para que se lea.
         CoverArt(
             cover, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f; alpha = 0.6f }
@@ -168,7 +170,7 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
         )
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.55f))))
         Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            SleeveVinyl(cover, playing, Modifier.fillMaxHeight().aspectRatio(1.42f))
+            SleeveVinyl(cover, playing, Modifier.fillMaxHeight(if (narrow) 0.8f else 1f).aspectRatio(if (narrow) 1.15f else 1.42f))
             Spacer(Modifier.width(if (wide) 22.dp else 14.dp))
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {

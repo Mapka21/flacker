@@ -180,7 +180,8 @@ fun HomeScreen(nav: NavController) {
                         // Lo que suena (con su vinilo) y, al lado, lo que aún no has escuchado.
                         Spacer(Modifier.height(14.dp))
                         val fallback = home.recent.firstOrNull()
-                        if (wide) {
+                        // Lado a lado sólo si sobra espacio; si no, el panel a lo ancho y el carrusel abajo.
+                        if (this@BoxWithConstraints.maxWidth > 980.dp) {
                             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
                                 NowPlayingHero(nav, wide, fallback, { fallback?.let { playAlbum(it.id) } }, Modifier.weight(1.4f).enter(0))
                                 UnheardPanel(home.unheard, columns = 4, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.weight(1f).enter(1))
