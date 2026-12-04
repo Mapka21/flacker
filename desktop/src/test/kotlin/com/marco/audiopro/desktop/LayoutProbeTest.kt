@@ -36,6 +36,7 @@ class LayoutProbeTest {
                 .build()
         }
         graph.player.setVolume(0f)
+        val albumId = kotlinx.coroutines.runBlocking { graph.api.albumList("newest", 1).first().id }
         for ((w, h) in listOf(1280 to 720, 1080 to 1860)) {
             var nav: NavHostController? = null
             val rec = Recorder(out, w, h, 1f) {
@@ -54,6 +55,7 @@ class LayoutProbeTest {
                 "genres" to { navigate(com.marco.audiopro.ui.GenresRoute) },
                 "library" to { navigate(com.marco.audiopro.ui.LibraryRoute(0)) },
                 "artists" to { navigate(com.marco.audiopro.ui.LibraryRoute(1)) },
+                "album" to { navigate(com.marco.audiopro.ui.AlbumRoute(albumId)) },
             )) {
                 rec.ui { nav!!.go() }
                 rec.idle(6000)

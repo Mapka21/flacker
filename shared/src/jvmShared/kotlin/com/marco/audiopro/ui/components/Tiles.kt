@@ -1,6 +1,14 @@
 package com.marco.audiopro.ui.components
 
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,21 +68,47 @@ fun CoverCollage(covers: List<String>, modifier: Modifier = Modifier) {
 }
 
 /**
- * Tarjeta con portadas (géneros, mixes): mosaico, degradado negro abajo, título grande y un
- * renglón chico. Monocroma como la marca: el color lo ponen las portadas.
+ * Tarjeta de género o mix, limpia: el fondo es el color de su portada principal, el nombre va
+ * grande arriba a la izquierda y una sola portada se asoma inclinada en la esquina de abajo (al
+ * pasar el mouse se endereza y crece). [kicker] ya no se dibuja: era ruido.
  */
 @Composable
-fun ArtTile(title: String, subtitle: String?, covers: List<String>, modifier: Modifier = Modifier, kicker: String? = null, order: Int = 0, onClick: () -> Unit) {
+fun ArtTile(
+    title: String, subtitle: String?, covers: List<String>, modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") kicker: String? = null, order: Int = 0, onClick: () -> Unit,
+) {
+    val cover = covers.firstOrNull()
+    // El color vivo de la portada (no el de fondo, que casi siempre sale oscuro).
+    val ctx = coil3.compose.LocalPlatformContext.current
+    val api = com.marco.audiopro.core.LocalApp.current.api
+    var vivid by remember(cover) { androidx.compose.runtime.mutableStateOf<Color?>(null) }
+    androidx.compose.runtime.LaunchedEffect(cover) { coverColors(ctx, api, cover)?.let { vivid = lerp(it.accent, Color.Black, 0.3f) } }
+    val bg by androidx.compose.animation.animateColorAsState(vivid ?: Color(0xFF26262C), tween(500), label = "tileBg")
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val lift by animateFloatAsState(if (hovered) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 520f), label = "tileLift")
+    val shape = RoundedCornerShape(20.dp)
     Box(
-        modifier.appear(order).aspectRatio(1f).shadow(14.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)).bouncyClick(onClick = onClick),
+        modifier.appear(order).aspectRatio(1.25f).clip(shape)
+            .background(Brush.linearGradient(listOf(lerp(bg, Color.White, 0.10f), lerp(bg, Color.Black, 0.35f))))
+            .hoverable(hover).bouncyClick(onClick = onClick),
     ) {
-        if (covers.isEmpty()) GlyphArt(title, Modifier.fillMaxSize()) else CoverCollage(covers, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.88f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-            kicker?.let { Text(it.uppercase(), style = Mono.copy(color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp, letterSpacing = 1.2.sp)) }
-            Text(title, style = Display.copy(fontSize = 20.sp, color = Color.White, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Box(
+            Modifier.align(Alignment.BottomEnd).fillMaxSize(0.56f).aspectRatio(1f)
+                .graphicsLayer {
+                    translationX = size.width * (0.16f - 0.08f * lift)
+                    translationY = size.height * (0.14f - 0.08f * lift)
+                    rotationZ = 24f - 14f * lift
+                    val s = 1f + 0.06f * lift
+                    scaleX = s; scaleY = s
+                }
+                .shadow(16.dp, RoundedCornerShape(8.dp)),
+        ) {
+            if (cover == null) GlyphArt(title, Modifier.fillMaxSize()) else CoverArt(cover, Modifier.fillMaxSize(), size = 300, corner = 8.dp)
+        }
+        Column(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp, end = 16.dp).fillMaxWidth(0.72f)) {
+            Text(title, style = Display.copy(fontSize = 21.sp, color = Color.White, lineHeight = 23.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
 }

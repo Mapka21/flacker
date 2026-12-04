@@ -121,11 +121,11 @@ fun GenresScreen(nav: NavController) {
     LaunchedEffect(family) { grid.scrollToItem(0) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp
-        val tile = if (wide) 176.dp else 148.dp
+        val tile = if (wide) 230.dp else 160.dp
         LazyVerticalGrid(
             GridCells.Adaptive(tile), Modifier.fillMaxSize(), state = grid,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
                 Column(Modifier.statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 18.dp)) {

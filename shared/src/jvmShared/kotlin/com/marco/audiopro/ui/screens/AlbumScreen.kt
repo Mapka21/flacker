@@ -60,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -116,17 +118,34 @@ fun AlbumScreen(id: String, nav: NavController) {
     val playback by c.player.state.collectAsState()
     var details by remember { mutableStateOf(false) }
     LoadBox(loader, Modifier.statusBarsPadding()) { album ->
-        val tint by rememberCoverColor(album.coverArt)
         val songs = album.song
         val multiDisc = songs.mapNotNull { it.discNumber }.distinct().size > 1
         val more = rememberLoad(album.artistId) { album.artistId?.let { c.api.artist(it).album.filter { it.id != album.id } } ?: emptyList() }
 
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                Modifier.fillMaxSize().background(Brush.verticalGradient(0f to tint.copy(alpha = 0.7f), 0.45f to Color.Transparent)),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                item { AlbumHeader(album, nav) { details = true } }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item {
+                    Box {
+                        // Fondo: la misma portada enorme y difuminada, que se desvanece hacia abajo.
+                        Box(
+                            Modifier.matchParentSize().clipToBounds()
+                                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                                },
+                        ) {
+                            CoverArt(
+                                album.coverArt,
+                                Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f; alpha = 0.75f }
+                                    .then(if (supportsBlur) Modifier.blur(90.dp) else Modifier),
+                                size = 300, corner = 0.dp,
+                            )
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+                        }
+                        AlbumHeader(album, nav) { details = true }
+                    }
+                }
                 itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
                     if (multiDisc && (i == 0 || songs[i - 1].discNumber != s.discNumber)) {
                         Text(
@@ -187,8 +206,8 @@ private fun AlbumHeader(album: Album, nav: NavController, onDetails: () -> Unit)
                 Box {
                     CoverArt(
                         album.coverArt,
-                        Modifier.size(if (wide) 220.dp else 210.dp).shadow(28.dp, RoundedCornerShape(12.dp)).bouncyClick(onClick = onDetails),
-                        size = 800, corner = 12.dp,
+                        Modifier.size(if (wide) 256.dp else 220.dp).shadow(32.dp, RoundedCornerShape(16.dp)).bouncyClick(onClick = onDetails),
+                        size = 800, corner = 16.dp,
                     )
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp).shadow(6.dp, CircleShape)
@@ -199,23 +218,32 @@ private fun AlbumHeader(album: Album, nav: NavController, onDetails: () -> Unit)
             }
             val info = @Composable { centered: Boolean ->
                 Column(horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
-                    Text(releaseKind(album).uppercase(), style = Mono.copy(color = Hifi.TextDim))
-                    Text(album.name, style = Display.copy(fontSize = if (wide) 34.sp else 26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(releaseKind(album).uppercase(), style = Mono.copy(color = Color.White.copy(alpha = 0.7f), letterSpacing = 1.2.sp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        album.artist ?: "", fontSize = 17.sp, color = Hifi.Accent, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { album.artistId?.let(nav::openArtist) }.padding(vertical = 2.dp),
+                        album.name, style = Display.copy(fontSize = if (wide) 48.sp else 30.sp, lineHeight = if (wide) 50.sp else 32.sp, letterSpacing = (-1).sp, color = Color.White),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        listOfNotNull(album.year?.toString(), genresOf(album).firstOrNull(), "${songs.size} canciones", formatDuration(album.duration)).joinToString(" · "),
-                        fontSize = 13.sp, color = Hifi.TextDim,
+                        album.artist ?: "", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).clickable { album.artistId?.let(nav::openArtist) }.padding(vertical = 2.dp),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    FormatBadge(songs.firstOrNull(), large = true)
+                    Spacer(Modifier.height(12.dp))
+                    // Los datos como etiquetas, no como un renglón largo.
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOfNotNull(album.year?.toString(), genresOf(album).firstOrNull(), "${songs.size} canciones", formatDuration(album.duration)).forEach { t ->
+                            Text(
+                                t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        FormatBadge(songs.firstOrNull())
+                    }
                 }
             }
             if (wide) {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-                    cover(); Spacer(Modifier.width(24.dp)); info(false)
+                Row(Modifier.padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+                    cover(); Spacer(Modifier.width(32.dp)); info(false)
                 }
             } else {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -225,7 +253,7 @@ private fun AlbumHeader(album: Album, nav: NavController, onDetails: () -> Unit)
             PlayActions(
                 onPlay = { c.player.play(songs) },
                 onShuffle = { c.player.play(songs, shuffle = true) },
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
             ) {
                 IconButton(onClick = {
                     starred = !starred
