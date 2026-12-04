@@ -205,6 +205,15 @@ fun PlaylistNameDialog(title: String, initial: String = "", confirm: String = "C
     }
 }
 
+/** Agrega [songs] a [p] y avisa abajo ("Agregada a …"); sigue aunque se cierre el menú. */
+fun addToPlaylist(c: com.marco.audiopro.core.AppGraph, p: Playlist, songs: List<Song>) {
+    actionScope.launch {
+        runCatching { c.playlists.add(p.id, songs) }
+            .onSuccess { c.connect.notice.value = "Agregada a “${p.name}”" }
+            .onFailure { c.connect.notice.value = "No se pudo agregar: ${it.message}" }
+    }
+}
+
 /** "Agregar a playlist": tus playlists + crear una nueva con estas canciones. */
 @Composable
 fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {

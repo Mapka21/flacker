@@ -84,7 +84,9 @@ fun ArtTile(
     val api = com.marco.audiopro.core.LocalApp.current.api
     var vivid by remember(cover) { androidx.compose.runtime.mutableStateOf<Color?>(null) }
     androidx.compose.runtime.LaunchedEffect(cover) { coverColors(ctx, api, cover)?.let { vivid = lerp(it.accent, Color.Black, 0.3f) } }
-    val bg by androidx.compose.animation.animateColorAsState(vivid ?: Color(0xFF26262C), tween(500), label = "tileBg")
+    // Sin portada (nichos de radio): un color propio sacado del nombre, siempre el mismo.
+    val own = remember(title) { Color.hsv((title.hashCode().absoluteValue % 360).toFloat(), 0.55f, 0.42f) }
+    val bg by androidx.compose.animation.animateColorAsState(vivid ?: if (cover == null) own else Color(0xFF26262C), tween(500), label = "tileBg")
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val lift by animateFloatAsState(if (hovered) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 520f), label = "tileLift")

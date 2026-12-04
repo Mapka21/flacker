@@ -1,5 +1,12 @@
 package com.marco.audiopro.ui.screens
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import com.marco.audiopro.ui.theme.Mono
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,34 +69,47 @@ fun LikedScreen(nav: NavController) {
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(attempt) { runCatching { c.likes.refresh() }.onFailure { error = it.message } }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Hifi.Accent.copy(alpha = 0.32f), 0.4f to Color.Transparent)),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.statusBarsPadding()) {
-                ScreenBackButton(nav)
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        LikedCover(Modifier.size(150.dp), corner = 14.dp)
-                        CoverEditButton(CustomCovers.LIKED, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            Box {
+                // Fondo: la portada de "Me gusta" enorme y difuminada, desvaneciéndose hacia abajo.
+                Box(
+                    Modifier.matchParentSize().clipToBounds()
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        },
+                ) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f; alpha = 0.7f }.then(if (com.marco.audiopro.platform.supportsBlur) Modifier.blur(90.dp) else Modifier)) {
+                        LikedCover(Modifier.fillMaxSize(), corner = 0.dp)
                     }
-                    Spacer(Modifier.width(18.dp))
-                    Column {
-                        Text("Me gusta", style = Display.copy(fontSize = 30.sp))
-                        Text(
-                            "${songsLabel(songs.size)} · ${formatDuration(songs.sumOf { it.duration ?: 0 })}",
-                            color = Hifi.TextDim, fontSize = 13.sp,
-                        )
-                    }
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
                 }
-                Spacer(Modifier.height(16.dp))
-                PlayActions(
-                    onPlay = { c.player.play(songs) }, onShuffle = { c.player.play(songs, shuffle = true) },
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                ) { DownloadButton(songs) }
-                Spacer(Modifier.height(8.dp))
+                Column(Modifier.statusBarsPadding()) {
+                    ScreenBackButton(nav)
+                    Row(Modifier.padding(start = 28.dp, end = 28.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Box(Modifier.shadow(32.dp, RoundedCornerShape(16.dp))) {
+                            LikedCover(Modifier.size(if (c.isDesktop) 220.dp else 140.dp), corner = 16.dp)
+                            CoverEditButton(CustomCovers.LIKED, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+                        }
+                        Spacer(Modifier.width(if (c.isDesktop) 28.dp else 16.dp))
+                        Column {
+                            Text("PLAYLIST", style = Mono.copy(color = Color.White.copy(alpha = 0.7f), letterSpacing = 1.2.sp))
+                            Text("Me gusta", style = Display.copy(fontSize = if (c.isDesktop) 52.sp else 34.sp, letterSpacing = (-1).sp, color = Color.White))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "${songsLabel(songs.size)} · ${formatDuration(songs.sumOf { it.duration ?: 0 })}",
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    PlayActions(
+                        onPlay = { c.player.play(songs) }, onShuffle = { c.player.play(songs, shuffle = true) },
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
+                    ) { DownloadButton(songs) }
+                }
             }
         }
         if (songs.isEmpty() && error != null) {

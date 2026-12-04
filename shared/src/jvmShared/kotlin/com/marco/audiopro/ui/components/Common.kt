@@ -1,5 +1,6 @@
 package com.marco.audiopro.ui.components
 
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -477,6 +478,7 @@ fun TrackRow(
     val density = LocalDensity.current
     val dotsAt = { with(density) { DpOffset((rowWidth.toDp() - 236.dp).coerceAtLeast(0.dp), 0.dp) } }
     var addTo by remember { mutableStateOf(false) }
+    var quickAdd by remember { mutableStateOf<DpOffset?>(null) }
     val scope = rememberCoroutineScope()
     if (addTo) AddToPlaylistDialog(listOf(song)) { addTo = false }
     var story by remember { mutableStateOf(false) }
@@ -535,9 +537,22 @@ fun TrackRow(
                 modifier = Modifier.weight(0.8f).padding(horizontal = 8.dp),
             )
         }
-        if (liked) Icon(Icons.Default.Favorite, "Me gusta", tint = Hifi.Accent, modifier = Modifier.size(15.dp))
+        // En la PC, al pasar el mouse: ♡ y + (agregar a playlist en un clic), como en Spotify.
+        if (c.isDesktop && (hovered || quickAdd != null)) {
+            IconButton(onClick = { c.likes.toggle(song) }) {
+                Icon(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (liked) "Quitar de Me gusta" else "Me gusta", tint = if (liked) Hifi.Accent else Hifi.TextDim, modifier = Modifier.size(19.dp))
+            }
+            IconButton(onClick = { quickAdd = dotsAt() }) { Icon(Icons.Default.Add, "Agregar a playlist", tint = Hifi.TextDim) }
+        } else if (liked) Icon(Icons.Default.Favorite, "Me gusta", tint = Hifi.Accent, modifier = Modifier.size(15.dp))
         IconButton(onClick = { menu = dotsAt() }) { Icon(Icons.Default.MoreVert, null, tint = Hifi.TextFaint) }
     }
+            // El "+": tus playlists directo, un clic y listo.
+            val lists by c.playlists.lists.collectAsState()
+            AppMenu(quickAdd != null, { quickAdd = null }, quickAdd ?: DpOffset.Zero, header = { MenuHeader(song.coverArt, song.title, song.artist) }) {
+                AppMenuItem("Nueva playlist…", Icons.Default.Add) { quickAdd = null; addTo = true }
+                if (lists.isNotEmpty()) AppMenuDivider()
+                lists.forEach { p -> AppMenuItem(p.name, Icons.AutoMirrored.Filled.QueueMusic) { quickAdd = null; addToPlaylist(c, p, listOf(song)) } }
+            }
             AppMenu(menu != null, { menu = null }, menu ?: DpOffset.Zero, header = { MenuHeader(song.coverArt, song.title, song.artist) }) {
                 AppMenuItem(
                     if (liked) "Quitar de Me gusta" else "Me gusta", if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

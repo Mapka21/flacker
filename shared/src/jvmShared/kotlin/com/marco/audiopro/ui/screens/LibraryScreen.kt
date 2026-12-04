@@ -1,5 +1,9 @@
 package com.marco.audiopro.ui.screens
 
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import com.marco.audiopro.ui.components.appear
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -264,38 +268,50 @@ private fun PlaylistsList(nav: NavController) {
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { c.playlists.refresh() }.onFailure { error = it.message }; loaded = true }
     if (creating) NewPlaylistFlow(nav) { creating = false }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().bouncyClick { creating = true }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null, tint = Hifi.Text)
-                }
-                Spacer(Modifier.width(14.dp))
-                Text("Nueva playlist", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    // Cuadrícula de portadas grandes, como Spotify: primero "Nueva playlist" y "Me gusta".
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (c.isDesktop) 180.dp else 150.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item(key = "new") {
+            PlaylistCard("Nueva playlist", "Crea una y agrégale rolas", 0, onClick = { creating = true }) {
+                Box(
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Add, null, tint = Hifi.Text, modifier = Modifier.size(44.dp)) }
             }
         }
-        item {
-            Row(Modifier.fillMaxWidth().bouncyClick { nav.navigate(LikedRoute) }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LikedCover(Modifier.size(52.dp), corner = 8.dp)
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text("Me gusta", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(songsLabel(liked.size), fontSize = 12.sp, color = Hifi.TextDim)
-                }
+        item(key = "liked") {
+            PlaylistCard("Me gusta", songsLabel(liked.size), 1, onClick = { nav.navigate(LikedRoute) }) { LikedCover(Modifier.fillMaxSize(), corner = 14.dp) }
+        }
+        if (error != null && lists.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Text("No se pudieron cargar: $error", color = Hifi.LedRed, modifier = Modifier.padding(8.dp))
+        }
+        itemsIndexed(lists, key = { _, p -> p.id }) { i, p ->
+            PlaylistCard(p.name, "${songsLabel(p.songCount ?: 0)} · ${formatDuration(p.duration)}", i + 2, onClick = { nav.openPlaylist(p.id) }) {
+                CoverArt(p.coverArt, Modifier.fillMaxSize(), size = 400, corner = 14.dp, customKey = CustomCovers.playlist(p.id))
             }
         }
-        if (error != null && lists.isEmpty()) item { Text("No se pudieron cargar: $error", color = Hifi.LedRed, modifier = Modifier.padding(20.dp)) }
-        else if (loaded && lists.isEmpty()) item { Text("Todavía no tienes playlists.", color = Hifi.TextDim, modifier = Modifier.padding(20.dp)) }
-        items(lists, key = { it.id }) { p ->
-            Row(Modifier.fillMaxWidth().bouncyClick { nav.openPlaylist(p.id) }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CoverArt(p.coverArt, Modifier.size(52.dp), size = 150, customKey = CustomCovers.playlist(p.id))
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(p.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${songsLabel(p.songCount ?: 0)} · ${formatDuration(p.duration)}", fontSize = 12.sp, color = Hifi.TextDim)
-                }
-            }
-        }
+    }
+}
+
+/** Una playlist en la cuadrícula: portada cuadrada grande que se levanta al pasar el mouse, nombre y cuántas canciones. */
+@Composable
+private fun PlaylistCard(title: String, subtitle: String, order: Int, onClick: () -> Unit, art: @Composable () -> Unit) {
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "plLift")
+    Column(Modifier.appear(order).hoverable(hover).bouncyClick(onClick = onClick)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f)
+                .graphicsLayer { translationY = -6.dp.toPx() * lift; val s = 1f + 0.02f * lift; scaleX = s; scaleY = s }
+                .shadow((10 + 14 * lift).dp, RoundedCornerShape(14.dp)),
+        ) { art() }
+        Spacer(Modifier.height(10.dp))
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, fontSize = 12.sp, color = Hifi.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

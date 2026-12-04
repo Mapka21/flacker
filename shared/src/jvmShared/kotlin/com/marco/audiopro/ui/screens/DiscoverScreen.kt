@@ -178,7 +178,6 @@ private fun ExtTrackRow(t: DzTrack, nav: NavController, playing: Boolean, loadin
                 }
             }
         }
-        Text("MUESTRA", style = Mono.copy(color = Hifi.TextFaint, fontSize = 8.sp))
     }
 }
 
