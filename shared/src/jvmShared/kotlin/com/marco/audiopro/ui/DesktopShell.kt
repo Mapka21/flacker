@@ -80,6 +80,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Explore
@@ -467,17 +468,20 @@ private fun TopBar(
     val c = LocalApp.current
     val playing = c.player.state.collectAsState().value.current != null
     val visualOn = c.settings.prefs.collectAsState().value.visualMode
-    val mini = onMiniPlayer != null && playing
+    val devices by c.connect.devices.collectAsState()
+    val controlling by c.connect.controlling.collectAsState()
+    val tv by c.cast.active.collectAsState()
+    val remoteName = controlling?.name ?: tv?.name ?: devices.firstOrNull { it.nowPlaying?.playing == true }?.name
     var visual by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    var showDevices by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp)) {
-        // Cada botón redondo ocupa 44 + 10 de aire. Si no caben todos junto a un buscador decente,
-        // los secundarios se van al menú "Más" (antes se encimaban con la ventana angosta).
-        val slot = 54.dp
         val arrows = 44.dp * 2 + 8.dp + 12.dp
-        val all = (if (mini) 5 else 4) + 1
-        val compact = maxWidth - arrows - slot * all < 300.dp
-        val searchW = (maxWidth - arrows - slot * (if (compact) 3 else all) - 24.dp).coerceIn(140.dp, 440.dp)
+        val right = 44.dp * 2 + 10.dp + (if (remoteName != null) 30.dp else 0.dp)
+        val available = maxWidth - arrows - right
+        val compact = available - 24.dp < 300.dp
+        val searchW = if (compact) (available - 12.dp).coerceIn(0.dp, 300.dp)
+        else (available - 24.dp).coerceAtMost(600.dp)
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             RoundGlass(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", enabled = canBack, onClick = onBack)
             Spacer(Modifier.width(8.dp))
@@ -485,29 +489,23 @@ private fun TopBar(
             Spacer(Modifier.width(12.dp))
             SearchField(nav, query, onSearch, Modifier.width(searchW))
             Spacer(Modifier.weight(1f).fillMaxHeight().windowDragArea())
-            if (!compact) {
-                RoundGlass(Icons.Default.Shuffle, "Aleatorio de toda tu música") { com.marco.audiopro.ui.components.LibraryShuffle.start(c) }
-                Spacer(Modifier.width(10.dp))
-                RoundGlass(Icons.Default.AutoAwesome, "Modo visual", tint = if (visualOn) Hifi.Accent else Hifi.OnArt) { visual = true }
-                Spacer(Modifier.width(10.dp))
-                RoundGlass(Icons.Default.Fullscreen, "Pantalla completa (F11)") { Immersive.on = true }
-                Spacer(Modifier.width(10.dp))
-            }
-            Tip("Conectar a un dispositivo") { Box(Modifier.glass(CircleShape, Color.Black.copy(alpha = 0.36f))) { DevicesButton() } }
-            if (!compact && mini) {
-                Spacer(Modifier.width(10.dp))
-                RoundGlass(Icons.Default.PictureInPictureAlt, "Miniplayer iPod", onClick = onMiniPlayer!!)
-            }
-            if (compact) {
-                Spacer(Modifier.width(10.dp))
-                Box {
-                    RoundGlass(Icons.Default.MoreHoriz, "Más") { more = true }
-                    AppMenu(more, { more = false }, offset = DpOffset((-180).dp, 6.dp)) {
-                        AppMenuItem("Aleatorio de toda tu música", Icons.Default.Shuffle) { more = false; com.marco.audiopro.ui.components.LibraryShuffle.start(c) }
-                        AppMenuItem("Modo visual…", Icons.Default.AutoAwesome, iconTint = if (visualOn) Hifi.Accent else null) { more = false; visual = true }
-                        AppMenuItem("Pantalla completa", Icons.Default.Fullscreen, shortcut = "F11") { more = false; Immersive.on = true }
-                        if (mini) AppMenuItem("Miniplayer iPod", Icons.Default.PictureInPictureAlt) { more = false; onMiniPlayer!!() }
+            Box {
+                RoundGlass(Icons.Default.MoreHoriz, "Más") { more = true }
+                AppMenu(more, { more = false }, offset = DpOffset((-180).dp, 6.dp)) {
+                    AppMenuItem("Aleatorio de toda tu música", Icons.Default.Shuffle) { more = false; com.marco.audiopro.ui.components.LibraryShuffle.start(c) }
+                    AppMenuItem("Modo visual…", Icons.Default.AutoAwesome, iconTint = if (visualOn) Hifi.Accent else null) { more = false; visual = true }
+                    AppMenuItem("Pantalla completa", Icons.Default.Fullscreen, shortcut = "F11") { more = false; Immersive.on = true }
+                    AppMenuItem("Conectar a un dispositivo", Icons.Default.Devices) { more = false; showDevices = true }
+                    if (onMiniPlayer != null && playing) {
+                        AppMenuItem("Miniplayer iPod", Icons.Default.PictureInPictureAlt) { more = false; onMiniPlayer() }
                     }
+                }
+            }
+            if (remoteName != null) {
+                Spacer(Modifier.width(10.dp))
+                val status = "Reproducción en $remoteName"
+                Tip(status) {
+                    Icon(Icons.Default.Devices, status, tint = ConnectGreen, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -515,6 +513,7 @@ private fun TopBar(
         }
     }
     if (visual) com.marco.audiopro.ui.components.VisualModeDialog { visual = false }
+    if (showDevices) com.marco.audiopro.ui.components.DevicesDialog { showDevices = false }
 }
 
 /** La única barra de búsqueda (como Spotify): escribir aquí muestra los resultados al centro. */
@@ -561,10 +560,14 @@ private fun SearchField(nav: NavHostController, query: MutableState<String>, onS
 
 /** Botón redondo de vidrio de la barra de arriba, con su nombre al pasar el mouse. */
 @Composable
-private fun RoundGlass(icon: ImageVector, desc: String, enabled: Boolean = true, tint: Color = Hifi.OnArt, onClick: () -> Unit) {
+private fun RoundGlass(icon: ImageVector, desc: String, enabled: Boolean = true, onClick: () -> Unit) {
     Tip(desc) {
+        val source = remember { MutableInteractionSource() }
+        val hovered by source.collectIsHoveredAsState()
+        val surface = if (hovered) Modifier.glass(CircleShape) else Modifier.clip(CircleShape)
+        val tint = if (hovered) Hifi.Text else Hifi.OnArt
         Box(
-            Modifier.size(44.dp).glass(CircleShape, Color.Black.copy(alpha = 0.36f)).bouncyClick(enabled = enabled, onClick = onClick),
+            Modifier.size(44.dp).hoverable(source, enabled = enabled).then(surface).bouncyClick(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, desc, tint = if (enabled) tint else tint.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) }
     }

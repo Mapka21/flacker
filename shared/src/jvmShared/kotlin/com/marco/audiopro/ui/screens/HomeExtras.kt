@@ -106,22 +106,6 @@ fun Modifier.enter(order: Int): Modifier = composed {
 }
 
 /**
- * Estadísticas de Last.fm guardadas 10 min: el panel de "Sonando ahora" y la tarjeta de
- * estadísticas las piden a la vez y leerlas cuesta hasta 20 páginas de scrobbles.
- */
-internal object LfStatsCache {
-    private var at = 0L
-    private var keyOf: String? = null
-    private var value: LfStats? = null
-    private val lock = kotlinx.coroutines.sync.Mutex()
-    suspend fun get(c: com.marco.audiopro.core.AppGraph, user: String, key: String): LfStats = lock.withLock {
-        val k = "$user|$key"
-        value?.takeIf { keyOf == k && System.currentTimeMillis() - at < 10 * 60_000 }
-            ?: c.lastFm.stats(key, user).also { value = it; keyOf = k; at = System.currentTimeMillis() }
-    }
-}
-
-/**
  * "Sonando ahora" del Inicio: la portada como funda de disco sobre su propio color difuminado; el
  * vinilo sale de la funda y gira mientras suena (se mete al pausar). Al lado: título grande, barra
  * de avance en vivo, ⏮ ⏯ ⏭, el formato y tus números de Last.fm (scrobbles de hoy y racha).
@@ -149,11 +133,9 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
         }
     }
     val dur = st.durationMs.takeIf { it > 0 } ?: ((song?.duration ?: 0) * 1000L)
-    // Tus números de hoy (si tienes Last.fm).
-    val prefs by c.settings.prefs.collectAsState()
-    val stats = if (prefs.lastFmUser.isNotBlank() && prefs.lastFmKey.isNotBlank()) {
-        (rememberLoad("heroStats" to prefs.lastFmUser) { LfStatsCache.get(c, prefs.lastFmUser, prefs.lastFmKey) }.state.value as? Load.Ok<LfStats>)?.value
-    } else null
+    // Tus números de hoy (registro de escuchas de Flacker).
+    val listen = c.listenStats?.data?.collectAsState()?.value
+    val stats = remember(listen) { listen?.let { com.marco.audiopro.data.ListenStats.summarize(it) } }
 
     val shape = RoundedCornerShape(28.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
@@ -212,9 +194,9 @@ fun NowPlayingHero(nav: NavController, wide: Boolean, fallback: Album?, onPlayFa
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (song != null && wide) HeroChip(song.formatLabel)
                             stats?.let { s ->
-                                val r = streak(s.daily)
-                                if (r > 0) HeroChip("$r días", Icons.Default.LocalFireDepartment)
-                                HeroChip("Hoy ${s.daily.last()}", Icons.Default.GraphicEq)
+                                if (s.streak > 0) HeroChip("${s.streak} días", Icons.Default.LocalFireDepartment)
+                                val today = listen?.days?.get(java.time.LocalDate.now().toString())?.plays ?: 0
+                                if (today > 0) HeroChip("Hoy $today", Icons.Default.GraphicEq)
                             }
                         }
                     }
@@ -421,79 +403,4 @@ internal fun streak(daily: IntArray): Int {
     var n = 0
     while (i >= 0 && daily[i] > 0) { n++; i-- }
     return n
-}
-
-/**
- * "Tus estadísticas" del Inicio con tu Last.fm: scrobbles del mes que cuentan hacia arriba, racha,
- * promedio y barras de los últimos días que crecen una tras otra. Sin Last.fm no aparece.
- */
-@Composable
-fun ListeningStatsCard(nav: NavController, wide: Boolean, modifier: Modifier = Modifier) {
-    val c = LocalApp.current
-    val prefs by c.settings.prefs.collectAsState()
-    if (prefs.lastFmUser.isBlank() || prefs.lastFmKey.isBlank()) return
-    val load = rememberLoad(prefs.lastFmUser to prefs.lastFmKey) { LfStatsCache.get(c, prefs.lastFmUser, prefs.lastFmKey) }
-    val stats = (load.state.value as? Load.Ok<LfStats>)?.value
-    AnimatedVisibility(stats != null, modifier, enter = fadeIn(tween(400)) + expandVertically(tween(450))) {
-        if (stats != null) StatsCardBody(stats, wide) { nav.navigate(LastFmRoute) }
-    }
-}
-
-@Composable
-private fun StatsCardBody(s: LfStats, wide: Boolean, onOpen: () -> Unit) {
-    val nf = remember { NumberFormat.getIntegerInstance(Locale.forLanguageTag("es-MX")) }
-    val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { grow.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
-    val days = if (wide) 14 else 10
-    val bars = s.daily.takeLast(days)
-    val max = (bars.maxOrNull() ?: 0).coerceAtLeast(1)
-    Column(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().glass(RoundedCornerShape(24.dp), Color.White.copy(alpha = 0.05f))
-            .bouncyClick(onClick = onOpen).padding(20.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Tus estadísticas", style = Display.copy(fontSize = 20.sp, color = Hifi.Text, letterSpacing = (-0.5).sp))
-                Text("Últimos 30 días · Last.fm", fontSize = 12.sp, color = Hifi.TextDim)
-            }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, "Ver todo", tint = Hifi.TextDim, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                val shown = (s.total30 * grow.value).toInt()
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(nf.format(shown) + if (s.partial) "+" else "", style = Display.copy(fontSize = if (wide) 40.sp else 32.sp, color = Hifi.Text))
-                    Text(" scrobbles", fontSize = 14.sp, color = Hifi.TextDim, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    MiniStat("Al día", String.format(Locale.forLanguageTag("es-MX"), "%.1f", s.total30 / 30f))
-                    MiniStat("Racha", "${streak(s.daily)} días")
-                    MiniStat("Mejor día", nf.format(s.daily.maxOrNull() ?: 0))
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Row(Modifier.weight(if (wide) 1.1f else 0.9f).height(96.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                bars.forEachIndexed { i, v ->
-                    // Cada barra arranca un poco después de la anterior.
-                    val t = ((grow.value * (days + 4) - i) / 4f).coerceIn(0f, 1f)
-                    val f = (v / max.toFloat()).coerceAtLeast(0.04f) * FastOutSlowInEasing.transform(t)
-                    val today = i == bars.lastIndex
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight(f.coerceAtLeast(0.001f)).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                            .background(if (today) Hifi.Accent else Hifi.Accent.copy(alpha = 0.28f)),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniStat(label: String, value: String) {
-    Column {
-        Text(label.uppercase(), style = Mono.copy(color = Hifi.TextDim, fontSize = 9.sp))
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Hifi.Text)
-    }
 }

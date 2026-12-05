@@ -177,63 +177,9 @@ fun HomeScreen(nav: NavController) {
             item {
                 LoadBox(loader, Modifier.height(300.dp)) { home ->
                     Column {
-                        // Lo que suena (con su vinilo) y, al lado, lo que aún no has escuchado.
                         Spacer(Modifier.height(14.dp))
-                        val fallback = home.recent.firstOrNull()
-                        // Lado a lado sólo si sobra espacio; si no, el panel a lo ancho y el carrusel abajo.
-                        if (this@BoxWithConstraints.maxWidth > 980.dp) {
-                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                                NowPlayingHero(nav, wide, fallback, { fallback?.let { playAlbum(it.id) } }, Modifier.weight(1.4f).enter(0))
-                                UnheardPanel(home.unheard, columns = 4, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.weight(1f).enter(1))
-                            }
-                        } else {
-                            NowPlayingHero(nav, wide, fallback, { fallback?.let { playAlbum(it.id) } }, Modifier.padding(horizontal = 16.dp).fillMaxWidth().enter(0))
-                            UnheardPanel(home.unheard, columns = 3, nav, onPlay = { playAlbum(it.id) }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp).enter(1))
-                        }
-                        ListeningStatsCard(nav, wide, Modifier.padding(top = 22.dp).enter(2))
-                        // Last.fm en el Inicio: lo que acabas de oír y qué traen tus amigos.
-                        RecentScrobblesRow(nav)
-                        FriendsNowRow(nav)
-                        // Destacados grandes, como "Top Picks" de Apple Music.
-                        Spacer(Modifier.height(18.dp))
-                        ArrowRow(contentPadding = PaddingValues(horizontal = 16.dp), spacing = 14.dp, arrowsOffset = 0.dp) {
-                            item(key = "liked") {
-                                FeatureCard(
-                                    kicker = "TU MÚSICA", title = "Tus Me gusta",
-                                    subtitle = "${songsLabel(liked.size)} · ${formatDuration(liked.sumOf { it.duration ?: 0 })}",
-                                    wide = wide, cover = liked.firstOrNull()?.coverArt, art = { LikedCover(Modifier.fillMaxSize(), corner = 0.dp) },
-                                    onClick = { nav.navigate(LikedRoute) },
-                                    onPlay = { if (liked.isNotEmpty()) c.player.play(liked, shuffle = true) },
-                                )
-                            }
-                            home.recent.firstOrNull()?.let { a ->
-                                item(key = "last") {
-                                    FeatureCard("LO ÚLTIMO QUE PUSISTE", a.name, a.artist ?: "", wide, a.coverArt, onClick = { nav.openAlbum(a.id) }, onPlay = { playAlbum(a.id) })
-                                }
-                            }
-                            home.newest.firstOrNull()?.let { a ->
-                                item(key = "new") {
-                                    FeatureCard("NUEVO EN TU BIBLIOTECA", a.name, a.artist ?: "", wide, a.coverArt, onClick = { nav.openAlbum(a.id) }, onPlay = { playAlbum(a.id) })
-                                }
-                            }
-                            home.frequent.firstOrNull()?.let { a ->
-                                item(key = "top") {
-                                    FeatureCard("TU MÁS ESCUCHADO", a.name, a.artist ?: "", wide, a.coverArt, onClick = { nav.openAlbum(a.id) }, onPlay = { playAlbum(a.id) })
-                                }
-                            }
-                        }
-                        if (store != null) {
-                            Row(Modifier.padding(start = 16.dp, top = 14.dp)) {
-                                Row(
-                                    Modifier.bouncyClick { nav.navigate(DownloadsRoute) { launchSingleTop = true } }.glass(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Outlined.DownloadForOffline, null, tint = Hifi.Accent, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Descargas · $offlineCount", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
+                        // El Inicio como mosaico: lo que suena, tus números, sin escuchar, mixes y playlists.
+                        HomeBento(nav, this@BoxWithConstraints.maxWidth, home.unheard, home.recent.firstOrNull()) { playAlbum(it) }
                         if (home.recent.size > 1) {
                             SectionHeader("Volver a escuchar")
                             ShortcutGrid(home.recent.drop(1).take(if (wide) 8 else 6), columns = if (wide) 4 else 2, nav)
@@ -245,80 +191,10 @@ fun HomeScreen(nav: NavController) {
                             }
                         }
                         Shelf("Agregados recientemente", home.newest, nav, big = true)
-                        // Mixes por género (géneros ya corregidos con MusicBrainz) y accesos a Radio y Géneros.
-                        com.marco.audiopro.ui.screens.GenreMixesRow(nav)
-                        val gs = c.genres.state.collectAsState().value.genres
-                        SectionHeader("Explora")
-                        val cols = if (wide) 4 else 2
-                        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CategoryTile("Radio", "Estaciones de nicho en vivo", null, Modifier.weight(1f)) { nav.navigate(com.marco.audiopro.ui.RadioRoute()) }
-                                CategoryTile("Géneros", "${gs.size.takeIf { it > 0 } ?: ""} en tu música".trim(), gs.firstOrNull()?.covers?.firstOrNull(), Modifier.weight(1f)) { nav.navigate(com.marco.audiopro.ui.GenresRoute) }
-                                if (cols > 2) repeat(cols - 2) { Spacer(Modifier.weight(1f)) }
-                            }
-                            gs.take(cols * 2).chunked(cols).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    row.forEach { g ->
-                                        CategoryTile(g.name, "${g.albums.size} álbumes", g.covers.firstOrNull(), Modifier.weight(1f)) { nav.navigate(com.marco.audiopro.ui.GenreRoute(g.name)) }
-                                    }
-                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
-                            }
-                        }
                         Shelf("Lo que más pones", home.frequent, nav)
-                        Shelf("Tus favoritos", home.starred, nav)
-                        if (home.decades.size > 1) {
-                            SectionHeader("Por década")
-                            ArrowRow(contentPadding = PaddingValues(horizontal = 16.dp), spacing = 12.dp, arrowsOffset = 0.dp) {
-                                items(home.decades, key = { it }) { d ->
-                                    val label = if (d >= 2000) "Los $d" else "Los ${d % 100}"
-                                    CategoryTile(label, null, null, Modifier.width(170.dp)) { nav.navigate(BrowseRoute(label, fromYear = d, toYear = d + 9)) }
-                                }
-                            }
-                        }
                         Shelf("Redescubre", home.rediscover, nav)
-                        Shelf("Al azar de tu biblioteca", home.random, nav)
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Tarjeta grande de destacados: la portada borrosa de fondo, la portada nítida encima y el
- * título abajo con un botón de play.
- */
-@Composable
-private fun FeatureCard(
-    kicker: String, title: String, subtitle: String, wide: Boolean, cover: String?,
-    art: (@Composable () -> Unit)? = null, onClick: () -> Unit, onPlay: () -> Unit,
-) {
-    val w = if (wide) 290.dp else 250.dp
-    Column(Modifier.width(w)) {
-        Text(kicker, style = Mono.copy(color = Hifi.TextDim, fontSize = 10.sp), modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-        Box(
-            Modifier.width(w).height(w * 1.12f).shadow(24.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp))
-                .background(Hifi.PanelHi).bouncyClick(onClick = onClick),
-        ) {
-            // Fondo: la misma portada, enorme y difuminada (el look de Apple Music).
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.6f; scaleY = 1.6f }.then(if (supportsBlur) Modifier.blur(40.dp) else Modifier)) {
-                if (art != null) art() else CoverArt(cover, Modifier.fillMaxSize(), size = 300, corner = 0.dp)
-            }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
-            Box(Modifier.align(Alignment.TopCenter).padding(top = 22.dp).size(w * 0.6f).shadow(20.dp, RoundedCornerShape(12.dp))) {
-                if (art != null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) { art() }
-                else CoverArt(cover, Modifier.fillMaxSize(), size = 500, corner = 12.dp)
-            }
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = Display.copy(fontSize = 19.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Box(
-                    Modifier.size(42.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color.White).bouncyClick(onClick = onPlay),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.PlayArrow, "Reproducir", tint = Color.Black, modifier = Modifier.size(24.dp)) }
             }
         }
     }

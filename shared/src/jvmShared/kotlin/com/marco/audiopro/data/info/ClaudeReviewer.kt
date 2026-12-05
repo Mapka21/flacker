@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Reseña de álbum generada con Claude cuando Last.fm/Navidrome no tienen nada.
+ * Reseña de álbum generada con Claude cuando no hay una descripción publicada.
  * Se llama una sola vez por álbum: el resultado se cachea en disco (AlbumInfoRepository).
  */
 class ClaudeReviewer {
@@ -38,7 +38,7 @@ class ClaudeReviewer {
                 val genres = album.genres?.map { it.name }?.filter { it.isNotBlank() }.orEmpty().ifEmpty { listOfNotNull(album.genre) }
                 if (genres.isNotEmpty()) appendLine("Géneros: ${genres.joinToString()}")
                 album.recordLabels?.firstOrNull()?.name?.takeIf { it.isNotBlank() }?.let { appendLine("Sello: $it") }
-                if (tags.isNotEmpty()) appendLine("Tags de Last.fm: ${tags.joinToString()}")
+                if (tags.isNotEmpty()) appendLine("Etiquetas: ${tags.joinToString()}")
                 appendLine("Pistas:")
                 append(tracks)
             }

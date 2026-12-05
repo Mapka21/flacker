@@ -33,6 +33,7 @@ import com.marco.audiopro.data.StreamQuality
 import com.marco.audiopro.data.info.AlbumInfoRepository
 import com.marco.audiopro.data.info.ClaudeReviewer
 import com.marco.audiopro.data.info.LastFm
+import com.marco.audiopro.data.info.Wikipedia
 import com.marco.audiopro.data.subsonic.SubsonicApi
 import com.marco.audiopro.download.Downloads
 import com.marco.audiopro.player.PlayerConnection
@@ -100,7 +101,8 @@ class AppContainer(private val context: Context) : AppGraph {
     val tap = AnalyzerTap()
     override val engine = AudioEngine(settings, tap)
     val eqProcessor = ParametricEqProcessor(engine.eq)
-    override val albumInfo = AlbumInfoRepository(context.filesDir, api, LastFm(http), ClaudeReviewer(), settings)
+    private val musicBrainz = com.marco.audiopro.data.meta.MusicBrainz(http)
+    override val albumInfo = AlbumInfoRepository(context.filesDir, api, LastFm(http), ClaudeReviewer(), settings, musicBrainz, Wikipedia(http))
     /** El reproductor de este teléfono (Media3). La UI usa [player], que puede ser remoto. */
     val localPlayer = PlayerConnection(context)
     override val lyrics = LyricsRepository(http, api, context.filesDir)
@@ -130,6 +132,8 @@ class AppContainer(private val context: Context) : AppGraph {
         }
     }
     override val player by lazy { com.marco.audiopro.player.RoutedPlayer(localPlayer, connect, appScope, cast) }
+    /** Tus horas, racha y artista del mes, contados por Flacker mientras suena. */
+    override val listenStats by lazy { com.marco.audiopro.data.ListenStats(settings).also { it.attach(player, appScope) } }
     override val likes = Likes(api, appScope)
     /** Me gusta, playlists, portadas y ajustes al día entre tus dispositivos (se arranca en MainActivity). */
     val sync by lazy { com.marco.audiopro.data.SyncService(settings, covers, likes, playlists, connect, appScope).also { it.start() } }
@@ -140,7 +144,7 @@ class AppContainer(private val context: Context) : AppGraph {
     override val localLibrary = com.marco.audiopro.data.local.LocalLibrary(context.filesDir, com.marco.audiopro.local.MediaStoreSource(context))
         .also { com.marco.audiopro.data.local.LocalMode.resume(it, settings) }
     override val radio = com.marco.audiopro.data.radio.RadioBrowser(http)
-    override val genres = com.marco.audiopro.data.meta.GenreIndex(api, com.marco.audiopro.data.meta.MusicBrainz(http), context.filesDir, appScope)
+    override val genres = com.marco.audiopro.data.meta.GenreIndex(api, musicBrainz, context.filesDir, appScope)
     /** En el celular no se reescriben tus archivos (los de MediaStore son de sólo lectura para la app). */
     override val fixer: com.marco.audiopro.data.meta.MetadataFixer? = null
     override val versionName: String = BuildConfig.VERSION_NAME

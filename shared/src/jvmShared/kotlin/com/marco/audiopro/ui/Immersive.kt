@@ -9,8 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,7 +36,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -48,7 +45,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.marco.audiopro.core.LocalApp
 import com.marco.audiopro.data.subsonic.Song
-import com.marco.audiopro.data.subsonic.StructuredLyrics
 import com.marco.audiopro.platform.ImmersiveSystem
 import com.marco.audiopro.ui.components.AmbientBackground
 import com.marco.audiopro.ui.components.CoverArt
@@ -99,20 +94,18 @@ import kotlin.random.Random
 /** Modo inmersivo (pantalla completa): lo prende cualquier pantalla; la ventana / el celular reaccionan. */
 object Immersive {
     var on by mutableStateOf(false)
-    /** Qué se ve encima de los efectos: la letra, nada (sólo visual) o la portada en grande. */
-    var mode by mutableStateOf(ImmersiveMode.LETRA)
+    /** Alterna entre solo visual y la portada en grande. */
+    var mode by mutableStateOf(ImmersiveMode.VISUAL)
     /** Fondo fijo elegido (null = se van mezclando solos). */
     var pinned by mutableStateOf<VisualPreset?>(null)
     fun cycleMode() { mode = ImmersiveMode.entries[(mode.ordinal + 1) % ImmersiveMode.entries.size] }
-    /** Pedir un cambio de efecto ya (A en el control, el coro). */
+    /** Pedir un cambio de efecto ya (A en el control). */
     var swapNow by mutableStateOf(false)
-    /** Aviso corto arriba ("Letra +0.2 s", "Velocidad ×2"). */
+    /** Aviso corto arriba ("Velocidad ×2"). */
     var toast by mutableStateOf<String?>(null)
-    /** Lo pone la pantalla completa: mueve la letra de la canción actual [deltaMs]. */
-    var nudgeLyrics: (Long) -> Unit = {}
 }
 
-enum class ImmersiveMode(val label: String) { LETRA("Letra"), VISUAL("Solo visual"), PORTADA("Portada") }
+enum class ImmersiveMode(val label: String) { VISUAL("Solo visual"), PORTADA("Portada") }
 
 /** Fondos completos (abajo): los de shader y los que llenan la pantalla. */
 private val BasePool = listOf(
@@ -135,8 +128,8 @@ private fun swapSpec(n: Int): ContentTransform = when (n % 3) {
 
 /**
  * Pantalla completa como el visualizador del Xbox 360: un fondo completo (muchos calculados en la
- * tarjeta de video) y figuras encima mezcladas con luz; cada 9–16 s, en un golpe fuerte o cuando
- * entra el coro, uno se cambia por otro con un destello. Encima, la letra como video musical.
+ * tarjeta de video) y figuras encima mezcladas con luz. Cada tanto o en un golpe fuerte,
+ * un efecto se cambia por otro con un destello.
  */
 @Composable
 fun ImmersiveScreen(onExit: () -> Unit) {
@@ -147,7 +140,9 @@ fun ImmersiveScreen(onExit: () -> Unit) {
 
     // El modo y el fondo fijo se recuerdan entre sesiones.
     LaunchedEffect(Unit) {
-        c.settings.getString("immersive_mode")?.let { m -> ImmersiveMode.entries.firstOrNull { it.name == m }?.let { Immersive.mode = it } }
+        c.settings.getString("immersive_mode")?.let { m ->
+            Immersive.mode = ImmersiveMode.entries.firstOrNull { it.name == m } ?: ImmersiveMode.VISUAL
+        }
         c.settings.getString("immersive_fx")?.let { p -> Immersive.pinned = VisualPreset.available.firstOrNull { it.name == p } }
     }
     LaunchedEffect(Immersive.mode, Immersive.pinned) {
@@ -249,12 +244,11 @@ fun ImmersiveScreen(onExit: () -> Unit) {
             Modifier.fillMaxSize().graphicsLayer { alpha = (0.10f * bass.floatValue + 0.22f * beat.floatValue).coerceIn(0f, 1f); scaleX = 0.8f + 0.5f * bass.floatValue; scaleY = scaleX }
                 .background(Brush.radialGradient(listOf(Color.White, Color.Transparent))),
         )
-        // Viñeta para que se lea la letra.
+        // Viñeta para dar contraste a la portada y a los controles.
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
 
         if (song != null) AnimatedContent(Immersive.mode, transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(300)) }, label = "mode") { m ->
             when (m) {
-                ImmersiveMode.LETRA -> ImmersiveLyrics(song, beat, bass, clock, onChorus = { Immersive.swapNow = true }, Modifier.fillMaxSize())
                 ImmersiveMode.PORTADA -> CoverStage(song, st.durationMs, beat, bass, clock)
                 ImmersiveMode.VISUAL -> NowPlayingToast(song)
             }
@@ -357,386 +351,7 @@ private fun rememberSmoothPosition(): State<Long> {
     return pos
 }
 
-/** Cómo entra cada verso. */
-private enum class Kin { POP, LEAN_L, LEAN_R, STACK, DROP, ZOOM, TYPE, OUTLINE, SCATTER, SLAM, WAVE, SPOT }
-
-/** Un verso ya preparado: sus palabras, cuándo entra cada una y su estilo. */
-private class Verse(val text: String, val start: Long, end: Long, val kin: Kin, val chorus: Boolean, wordStarts: List<Long>? = null) {
-    val words = text.split(" ").filter { it.isNotEmpty() }
-    private val len = text.length
-    /** Cuánto tarda en salir todo el verso (se canta al principio; luego suele haber pausa). */
-    val reveal: Long = min((end - start).coerceAtLeast(400) * 0.92, 450.0 + len * 70.0).toLong()
-    val holdUntil: Long = (end - start)
-    private val t0 = LongArray(words.size)
-    private val t1 = LongArray(words.size)
-
-    init {
-        if (wordStarts != null && wordStarts.size == words.size) {
-            // La letra trae el tiempo exacto de cada palabra: se usa tal cual.
-            for (w in words.indices) {
-                t0[w] = wordStarts[w] - start
-                t1[w] = (wordStarts.getOrNull(w + 1)?.minus(start) ?: (t0[w] + 450)).coerceAtLeast(t0[w] + 120) + 60
-            }
-        } else initGuess()
-    }
-
-    private fun initGuess() {
-        // Las palabras largas tardan más en cantarse: el tiempo se reparte por letras.
-        val weights = words.map { it.length + 1.5 }
-        val total = weights.sum().coerceAtLeast(1.0)
-        var acc = 0.0
-        for (w in words.indices) {
-            t0[w] = (reveal * acc / total).toLong()
-            acc += weights[w]
-            t1[w] = (reveal * acc / total).toLong() + 140
-        }
-    }
-
-    /** 0..1 de cada palabra a [elapsed] ms del inicio del verso. */
-    fun word(w: Int, elapsed: Long): Float = ((elapsed - t0[w]).toFloat() / (t1[w] - t0[w]).coerceAtLeast(1)).coerceIn(0f, 1f)
-    fun live(w: Int, elapsed: Long) = elapsed in t0[w]..t1[w]
-    /** La palabra que se está cantando (la última que ya empezó). */
-    fun current(elapsed: Long): Int = (words.indices.lastOrNull { t0[it] <= elapsed } ?: 0)
-}
-
-private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
-
-/** Estilo de cada verso: nunca el mismo dos veces seguidas; el coro (versos que se repiten) pega más. */
-private fun planVerses(song: Song, lines: List<com.marco.audiopro.data.subsonic.Lyric>): List<Verse> {
-    val rnd = Random(song.id.hashCode())
-    val counts = lines.groupingBy { norm(it.value) }.eachCount()
-    val recent = ArrayDeque<Kin>()
-    return lines.mapIndexed { k, l ->
-        val text = l.value.trim()
-        val n = text.split(" ").count { it.isNotEmpty() }
-        val chorus = text.length > 8 && (counts[norm(text)] ?: 0) >= 2
-        val options = (if (chorus) listOf(Kin.OUTLINE, Kin.ZOOM, Kin.SLAM, Kin.STACK, Kin.SPOT, Kin.POP) else Kin.entries).filter { kin ->
-            kin !in recent && when (kin) {
-                Kin.STACK -> n in 1..5
-                Kin.ZOOM -> n <= 7
-                Kin.SCATTER -> n in 2..8
-                Kin.SLAM -> n <= 8
-                Kin.SPOT -> n in 1..10
-                else -> true
-            }
-        }.ifEmpty { listOf(Kin.POP) }
-        val kin = options[rnd.nextInt(options.size)]
-        recent.addLast(kin); if (recent.size > 2) recent.removeFirst()
-        val start = l.start ?: 0L
-        Verse(text, start, lines.getOrNull(k + 1)?.start ?: (start + 5000), kin, chorus, l.words)
-    }
-}
-
-/**
- * La letra como video musical (tipografía cinética). Cada verso trae su manera de entrar: palabra
- * por palabra desde grande, inclinado desde un lado, una palabra por renglón, cayendo, desde la
- * cámara, a máquina, delineado que se rellena (karaoke), regado o con glitch. La palabra que se está
- * cantando late con el bajo. Todo se mueve en la fase de dibujo con una posición suavizada, así que
- * va a los fps de la pantalla. Sin letra sincronizada: el título y el artista.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ImmersiveLyrics(song: Song, beat: State<Float>, bass: State<Float>, clock: State<Float>, onChorus: () -> Unit, modifier: Modifier) {
-    val c = LocalApp.current
-    val lyrics by produceState<StructuredLyrics?>(null, song.id) { value = runCatching { c.lyrics.get(song) }.getOrNull() }
-    val pos = rememberSmoothPosition()
-    val offsets by c.lyrics.offsets.collectAsState()
-    val prefs by c.settings.prefs.collectAsState()
-    // El mismo retraso que los visuales (bocinas Bluetooth, etc.) y el ajuste de esta canción.
-    val offset = (offsets[song.id] ?: 0L) - prefs.visualOffsetMs
-    DisposableEffect(song.id) {
-        Immersive.nudgeLyrics = { d ->
-            val now = (c.lyrics.offsets.value[song.id] ?: 0L) + d
-            c.lyrics.setOffset(song.id, now)
-            Immersive.toast = "Letra " + (if (now >= 0) "+" else "") + "%.1f s".format(now / 1000f)
-        }
-        onDispose { Immersive.nudgeLyrics = {} }
-    }
-
-    BoxWithConstraints(modifier.padding(horizontal = 48.dp, vertical = 40.dp), contentAlignment = Alignment.Center) {
-        val wide = maxWidth > 700.dp
-        val big = if (wide) 74.sp else 36.sp
-        val small = if (wide) 22.sp else 15.sp
-        val l = lyrics
-        val lines = l?.line.orEmpty()
-        if (l == null || !l.synced || lines.isEmpty()) {
-            TitleCard(song, big, small, beat, clock)
-            return@BoxWithConstraints
-        }
-        val verses = remember(lines) { planVerses(song, lines) }
-        val index by remember(verses, offset) { derivedStateOf { val p = pos.value + offset; verses.indexOfLast { it.start <= p } } }
-        LaunchedEffect(index) { if (verses.getOrNull(index)?.chorus == true && verses.getOrNull(index - 1)?.chorus != true) onChorus() }
-
-        AnimatedContent(
-            index,
-            transitionSpec = {
-                val leaving = verses.getOrNull(initialState)?.kin
-                fadeIn(tween(160)) togetherWith when (leaving) {
-                    Kin.ZOOM, Kin.STACK -> fadeOut(tween(260)) + scaleOut(tween(320), targetScale = 2.4f)
-                    Kin.DROP -> fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 3 }
-                    Kin.LEAN_L -> fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { -it / 3 }
-                    Kin.LEAN_R -> fadeOut(tween(260)) + slideOutHorizontally(tween(320)) { it / 3 }
-                    Kin.SLAM -> fadeOut(tween(200)) + scaleOut(tween(260), targetScale = 1.7f)
-                    Kin.SPOT -> fadeOut(tween(140))
-                    else -> fadeOut(tween(240)) + slideOutVertically(tween(300)) { -it / 4 }
-                }
-            },
-            label = "verse",
-        ) { k ->
-            val v = verses.getOrNull(k)
-            when {
-                k < 0 || v == null -> TitleCard(song, big, small, beat, clock)
-                v.words.isEmpty() || v.text.all { !it.isLetterOrDigit() } -> Dots(beat, clock)
-                else -> {
-                    // Mientras es el verso actual avanza con la canción; al irse queda completo.
-                    val elapsed = { if (index == k) pos.value + offset - v.start else Long.MAX_VALUE / 4 }
-                    if (v.kin == Kin.SPOT) SpotView(v, elapsed, beat, bass, big, small)
-                    else VerseView(v, elapsed, beat, bass, clock, big, small, prev = verses.getOrNull(k - 1)?.text, next = verses.getOrNull(k + 1)?.text)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun VerseView(v: Verse, elapsed: () -> Long, beat: State<Float>, bass: State<Float>, clock: State<Float>, big: TextUnit, small: TextUnit, prev: String?, next: String?) {
-    val kin = v.kin
-    val fit = when { v.text.length > 75 -> 0.62f; v.text.length > 45 -> 0.8f; else -> 1f }
-    val mult = when (kin) { Kin.STACK -> 1.3f; Kin.ZOOM -> 1.12f; Kin.OUTLINE -> 1.15f; Kin.SLAM -> 1.18f; Kin.TYPE -> 0.78f; else -> 1f } * (if (v.chorus) 1.1f else 1f)
-    val size = big * (fit * mult)
-    val upper = kin == Kin.STACK || kin == Kin.ZOOM || kin == Kin.SLAM
-    val style = when (kin) {
-        Kin.TYPE -> TextStyle(fontFamily = Fonts.mono, fontWeight = FontWeight.Bold, fontSize = size, color = Color.White, lineHeight = size * 1.15f)
-        Kin.ZOOM -> Display.copy(fontSize = size, color = Color.White, letterSpacing = 3.sp, lineHeight = size * 1.05f)
-        else -> Display.copy(fontSize = size, color = Color.White, lineHeight = size * 1.06f)
-    }
-    val (h, bias, tilt) = when (kin) {
-        Kin.LEAN_L -> Triple(Alignment.Start, -0.35f, -3.5f)
-        Kin.LEAN_R -> Triple(Alignment.End, 0.3f, 3f)
-        Kin.TYPE -> Triple(Alignment.Start, 0f, 0f)
-        Kin.DROP -> Triple(Alignment.CenterHorizontally, -0.15f, 0f)
-        else -> Triple(Alignment.CenterHorizontally, 0f, 0f)
-    }
-    val showContext = kin == Kin.POP || kin == Kin.LEAN_L || kin == Kin.LEAN_R || kin == Kin.TYPE || kin == Kin.DROP
-    // El verso largo que ya se cantó se desvanece si falta mucho para el siguiente (que luzcan los efectos).
-    val gapFade = { val e = elapsed(); if (v.holdUntil - e < 2500) 1f else (1f - (e - v.reveal - 4500) / 900f).coerceIn(0f, 1f) }
-    // La palabra más larga del verso regado va más grande.
-    val longest = v.words.indices.maxByOrNull { v.words[it].length } ?: 0
-
-    Box(Modifier.fillMaxSize(), contentAlignment = BiasAlignment(0f, bias)) {
-        Column(
-            Modifier.fillMaxWidth().graphicsLayer {
-                rotationZ = tilt; alpha = gapFade(); compositingStrategy = CompositingStrategy.ModulateAlpha
-                val e = elapsed()
-                val life = (e.toFloat() / v.holdUntil.coerceAtLeast(1)).coerceIn(0f, 1f)
-                val sc = (1f + 0.05f * life) * (1f + 0.035f * bass.value)
-                scaleX = sc; scaleY = sc
-                if (kin == Kin.SLAM) {
-                    // Impacto: justo cuando cae una palabra, todo el verso se sacude.
-                    var imp = 0f
-                    for (w in v.words.indices) { val a = v.word(w, e); if (a in 0.6f..0.999f) imp = maxOf(imp, 1f - (a - 0.6f) / 0.4f) }
-                    translationX = sin(clock.value * 90f) * 12f * imp * density
-                    translationY = sin(clock.value * 77f + 2f) * 9f * imp * density
-                }
-            },
-            horizontalAlignment = h,
-        ) {
-            if (showContext && !prev.isNullOrBlank()) Text(
-                prev, fontSize = small, color = Color.White.copy(alpha = 0.3f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp),
-            )
-            FlowRow(
-                // Espacio entre palabras proporcional a la letra (con 16 dp fijos, a 70 sp se veían pegadas).
-                horizontalArrangement = Arrangement.spacedBy((size.value * when (kin) { Kin.STACK -> 0f; Kin.TYPE -> 0.5f; Kin.SCATTER -> 0.45f; Kin.ZOOM, Kin.SLAM -> 0.38f; else -> 0.3f }).dp, h),
-                verticalArrangement = Arrangement.spacedBy(if (kin == Kin.SCATTER) 10.dp else 2.dp),
-                maxItemsInEachRow = if (kin == Kin.STACK) 1 else Int.MAX_VALUE,
-            ) {
-                v.words.forEachIndexed { w, word ->
-                    Word(
-                        if (upper) word.uppercase() else word, kin,
-                        // La más larga del verso regado va más grande (de tamaño real, para que no se encime).
-                        if (kin == Kin.SCATTER && w == longest) style.copy(fontSize = size * 1.35f, lineHeight = size * 1.4f) else style,
-                        seed = v.start.toInt() * 31 + w,
-                        a = { v.word(w, elapsed()) }, live = { v.live(w, elapsed()) }, beat = beat, bass = bass, clock = clock,
-                    )
-                }
-            }
-            if (showContext && !next.isNullOrBlank()) Text(
-                next, fontSize = small, color = Color.White.copy(alpha = 0.4f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp),
-            )
-        }
-    }
-}
-
 private val Glow = Shadow(Color.White.copy(alpha = 0.55f), Offset.Zero, 28f)
-
-private fun outCubic(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
-private fun outBack(t: Float): Float { val c = 1.9f; val x = t - 1f; return 1f + (c + 1f) * x * x * x + c * x * x }
-private fun outBounce(t: Float): Float = when {
-    t < 1 / 2.75f -> 7.5625f * t * t
-    t < 2 / 2.75f -> { val x = t - 1.5f / 2.75f; 7.5625f * x * x + 0.75f }
-    t < 2.5f / 2.75f -> { val x = t - 2.25f / 2.75f; 7.5625f * x * x + 0.9375f }
-    else -> { val x = t - 2.625f / 2.75f; 7.5625f * x * x + 0.984375f }
-}
-
-/** Una palabra: capa apagada (o delineada) y capa encendida, animadas sólo al dibujar. */
-@Composable
-private fun Word(
-    text: String, kin: Kin, style: TextStyle, seed: Int,
-    a: () -> Float, live: () -> Boolean, beat: State<Float>, bass: State<Float>, clock: State<Float>,
-) {
-    val r = remember(seed) { Random(seed) }
-    val jx = remember(seed) { r.nextFloat() * 2 - 1 }
-    val jy = remember(seed) { r.nextFloat() * 2 - 1 }
-    val jr = remember(seed) { r.nextFloat() * 2 - 1 }
-    val lit = style.copy(shadow = Glow)
-    Box(Modifier.graphicsLayer { move(kin, a(), live(), beat.value, bass.value, clock.value, jx, jy, jr) }) {
-        when (kin) {
-            Kin.OUTLINE -> Text(text, style = style.copy(drawStyle = Stroke(width = 2.2f)), modifier = Modifier.graphicsLayer { alpha = 0.8f; compositingStrategy = CompositingStrategy.ModulateAlpha })
-            Kin.POP, Kin.LEAN_L, Kin.LEAN_R, Kin.WAVE -> Text(text, style = style, modifier = Modifier.graphicsLayer { alpha = 0.16f; compositingStrategy = CompositingStrategy.ModulateAlpha })
-            else -> {}
-        }
-        val wipe = kin == Kin.OUTLINE || kin == Kin.TYPE
-        Text(
-            text, style = lit,
-            modifier = Modifier
-                .graphicsLayer { alpha = if (wipe) 1f else litAlpha(kin, a()); compositingStrategy = CompositingStrategy.ModulateAlpha }
-                .then(if (!wipe) Modifier else Modifier.drawWithContent {
-                    var f = a()
-                    if (kin == Kin.TYPE) f = floor(f * text.length) / text.length.coerceAtLeast(1)
-                    val pad = size.height
-                    // Completa: sin recorte (si no, se corta el brillo de la orilla).
-                    if (f >= 1f) this@drawWithContent.drawContent()
-                    else if (f > 0f) clipRect(-pad, -pad, size.width * f, size.height + pad) { this@drawWithContent.drawContent() }
-                    // Cursor de máquina de escribir mientras se "teclea" la palabra.
-                    if (kin == Kin.TYPE && f < 1f && a() > 0f) drawRect(
-                        Color.White.copy(alpha = if ((clock.value * 4f).toInt() % 2 == 0) 0.9f else 0.25f),
-                        topLeft = Offset(size.width * f + 2f, size.height * 0.12f), size = Size(size.height * 0.42f, size.height * 0.76f),
-                    )
-                }),
-        )
-    }
-}
-
-private fun litAlpha(kin: Kin, a: Float) = when (kin) {
-    Kin.ZOOM, Kin.DROP, Kin.SCATTER, Kin.STACK, Kin.SLAM -> (a * 1.6f).coerceAtMost(1f)
-    else -> a
-}
-
-/** Movimiento de entrada de cada estilo; [a] = 0 todavía no se canta, 1 ya está en su lugar. */
-private fun GraphicsLayerScope.move(kin: Kin, a: Float, live: Boolean, beat: Float, bass: Float, t: Float, jx: Float, jy: Float, jr: Float) {
-    val pulse = if (live) 1f + 0.12f * beat + 0.05f * bass else 1f
-    val o = outCubic(a)
-    val d = density
-    var s = pulse
-    when (kin) {
-        Kin.POP -> { s *= 1.3f - 0.3f * o; translationY = (1f - o) * 22f * d }
-        Kin.LEAN_L -> { translationX = (1f - o) * 46f * d; rotationZ = (1f - o) * 6f }
-        Kin.LEAN_R -> { translationY = (1f - o) * 40f * d; rotationZ = (1f - o) * -6f }
-        Kin.STACK -> { s *= 0.35f + 0.65f * outBack(a) }
-        Kin.DROP -> { translationY = (1f - outBounce(a)) * -110f * d; rotationZ = (1f - o) * jr * 28f }
-        Kin.ZOOM -> { s *= 3.4f - 2.4f * o }
-        Kin.TYPE -> {}
-        Kin.OUTLINE -> { s *= 1.06f - 0.06f * o }
-        Kin.SCATTER -> {
-            s *= 0.6f + 0.4f * outBack(a)
-            translationX = jx * 120f * (1f - o) * d
-            translationY = (jy * 90f * (1f - o) + jy * 10f) * d
-            rotationZ = jr * 7f + (1f - o) * jr * 40f
-        }
-        Kin.SLAM -> { s *= 2.8f - 1.8f * outBack(a); rotationZ = (1f - o) * jr * 12f }
-        Kin.WAVE -> {
-            // Las palabras flotan en una ola que crece con el bajo.
-            translationY = (sin(t * 2.6f + jx * 6f) * (5f + 22f * bass) + (1f - o) * 30f) * d
-            rotationZ = sin(t * 2.6f + jx * 6f + 1.2f) * (1.5f + 4f * bass)
-        }
-        Kin.SPOT -> {}
-    }
-    scaleX = s; scaleY = s
-}
-
-/** Sin letra todavía (intro) o sin letra sincronizada: la canción como título de video. */
-@Composable
-private fun TitleCard(song: Song, big: TextUnit, small: TextUnit, beat: State<Float>, clock: State<Float>) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer { val s = 1f + 0.03f * sin(clock.value * 0.4f) + 0.04f * beat.value; scaleX = s; scaleY = s },
-        ) {
-            Text(song.title, style = Display.copy(fontSize = big, color = Color.White, shadow = Glow), textAlign = TextAlign.Center)
-            Spacer(Modifier.size(10.dp))
-            Text((song.artist ?: "").uppercase(), fontSize = small, letterSpacing = 6.sp, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center)
-        }
-    }
-}
-
-/** Parte instrumental: tres puntos que laten con el bajo, uno tras otro. */
-@Composable
-private fun Dots(beat: State<Float>, clock: State<Float>) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            repeat(3) { i ->
-                Box(
-                    Modifier.size(18.dp).graphicsLayer {
-                        val w = 0.5f + 0.5f * sin(clock.value * 3f - i * 0.9f)
-                        val s = 0.7f + 0.4f * w + 0.35f * beat.value
-                        scaleX = s; scaleY = s; alpha = 0.35f + 0.65f * w
-                    }.clip(CircleShape).background(Color.White),
-                )
-            }
-        }
-    }
-}
-
-/** Para revisar los estilos (capturas): un verso de cada uno, a medio salir ([progress] 0..1). */
-@Composable
-fun LyricStylesPreview(progress: Float) {
-    val beat = remember { mutableFloatStateOf(0.6f) }
-    val clock = remember { mutableFloatStateOf(1f) }
-    Column(Modifier.fillMaxSize().background(Color(0xFF1A1030)).padding(16.dp)) {
-        Kin.entries.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                row.forEach { kin ->
-                    val v = remember(kin) { Verse("de veinte hercios ${kin.name.lowercase()}", 0, 3000, kin, chorus = false) }
-                    Box(Modifier.weight(1f).fillMaxSize()) {
-                        if (kin == Kin.SPOT) SpotView(v, { (v.reveal * progress).toLong() }, beat, beat, 30.sp, 12.sp)
-                        else VerseView(v, { (v.reveal * progress).toLong() }, beat, beat, clock, 30.sp, 12.sp, prev = "verso anterior", next = "verso siguiente")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Una palabra a la vez, gigante al centro (como los subtítulos de los videos): cada palabra entra de
- * golpe y late con el bajo; abajo, el verso completo chiquito para no perderse.
- */
-@Composable
-private fun SpotView(v: Verse, elapsed: () -> Long, beat: State<Float>, bass: State<Float>, big: TextUnit, small: TextUnit) {
-    val cur by remember(v) { derivedStateOf { v.current(elapsed()) } }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AnimatedContent(
-            cur,
-            transitionSpec = { (scaleIn(tween(230), initialScale = 2.3f) + fadeIn(tween(110))) togetherWith (scaleOut(tween(170), targetScale = 0.55f) + fadeOut(tween(150))) },
-            label = "spot",
-        ) { w ->
-            val word = v.words.getOrNull(w).orEmpty().uppercase()
-            val size = big * (if (word.length > 9) 1.45f else 1.95f)
-            Text(
-                word, style = Display.copy(fontSize = size, color = Color.White, shadow = Glow, letterSpacing = 2.sp, lineHeight = size),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer { val sc = 1f + 0.10f * beat.value + 0.06f * bass.value; scaleX = sc; scaleY = sc },
-            )
-        }
-        Text(
-            v.text, fontSize = small, color = Color.White.copy(alpha = 0.55f), textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp),
-        )
-    }
-}
 
 /** Modo "Portada": la portada en grande flotando y latiendo con el bajo, con la canción y su avance. */
 @Composable

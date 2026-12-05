@@ -38,6 +38,9 @@ data class MbRelease(
 /** Un grupo de lanzamientos (el "álbum" sin importar la edición), con sus etiquetas de género. */
 data class MbGroup(val id: String, val title: String, val artist: String, val score: Int, val tags: List<Pair<String, Int>>)
 
+/** Datos de la ficha y relaciones editoriales de MusicBrainz. */
+data class MbMetadata(val tags: List<String>, val wikiLinks: List<String>, val related: List<String>)
+
 /**
  * MusicBrainz: la base de datos de música abierta (la que usan Picard, Navidrome y Plex). Sin
  * llave; pide una consulta por segundo como máximo, así que todo pasa por una fila.
@@ -46,15 +49,14 @@ data class MbGroup(val id: String, val title: String, val artist: String, val sc
 class MusicBrainz(http: OkHttpClient) {
     private val http = http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
     private val lock = Mutex()
-    private var last = 0L
+    private var lastRequest: Long? = null
 
-    private suspend fun get(path: String, params: Map<String, String>): JsonObject? = lock.withLock {
-        val wait = last + 1100 - System.currentTimeMillis()
-        if (wait > 0) delay(wait)
-        last = System.currentTimeMillis()
-        withContext(Dispatchers.IO) {
+    private suspend fun get(path: String, params: Map<String, String>): JsonObject? = withContext(Dispatchers.IO) {
+        lock.withLock {
             val url = "https://musicbrainz.org/ws/2/$path".toHttpUrl().newBuilder()
                 .apply { params.forEach { (k, v) -> addQueryParameter(k, v) }; addQueryParameter("fmt", "json") }.build()
+            lastRequest?.let { delay(1100 - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - it)) }
+            lastRequest = System.nanoTime()
             runCatching {
                 http.newCall(Request.Builder().url(url).header("User-Agent", "Flacker/2.11 (personal music player)").header("Accept", "application/json").build())
                     .execute().use { r -> if (!r.isSuccessful) null else SubsonicJson.parseToJsonElement(r.body!!.string()).jsonObject }
@@ -119,11 +121,44 @@ class MusicBrainz(http: OkHttpClient) {
     }
 
     /** Para los géneros: el álbum como grupo, con sus etiquetas (una sola consulta). */
-    suspend fun searchGroup(artist: String, album: String): MbGroup? {
+    suspend fun searchGroup(artist: String, album: String): MbGroup? = groups(artist, album).firstOrNull()
+
+    private suspend fun groups(artist: String, album: String): List<MbGroup> {
         val query = "releasegroup:${q(album)}" + if (artist.isNotBlank()) " AND artist:${q(artist)}" else ""
-        val r = get("release-group", mapOf("query" to query, "limit" to "5")) ?: return null
-        return r.arr("release-groups").map { o -> MbGroup(o.str("id")!!, o.str("title") ?: "", credit(o), o.int("score") ?: 0, tags(o, "tags")) }
-            .firstOrNull { it.score >= 90 }
+        val r = get("release-group", mapOf("query" to query, "limit" to "5")) ?: return emptyList()
+        return r.arr("release-groups").mapNotNull { o ->
+            o.str("id")?.let { MbGroup(it, o.str("title").orEmpty(), credit(o), o.int("score") ?: 0, tags(o, "tags")) }
+        }.filter { it.score >= 90 }
+    }
+
+    suspend fun albumMetadata(artist: String, album: String): MbMetadata? {
+        val group = groups(artist, album).firstOrNull { sameName(it.title, album) && sameName(it.artist, artist) } ?: return null
+        val data = get("release-group/${group.id}", mapOf("inc" to "genres tags url-rels")) ?: return null
+        return metadata(data, group.tags)
+    }
+
+    suspend fun artistMetadata(name: String): MbMetadata? {
+        val search = get("artist", mapOf("query" to "artist:${q(name)}", "limit" to "5")) ?: return null
+        val id = search.arr("artists").firstOrNull { sameName(it.str("name").orEmpty(), name) }?.str("id") ?: return null
+        val data = get("artist/$id", mapOf("inc" to "genres tags artist-rels url-rels")) ?: return null
+        return metadata(data)
+    }
+
+    private fun metadata(data: JsonObject, searchTags: List<Pair<String, Int>> = emptyList()): MbMetadata {
+        val genres = tags(data, "genres").sortedByDescending { it.second }
+        val otherTags = (tags(data, "tags") + searchTags).sortedByDescending { it.second }
+        val relations = data.arr("relations")
+        val links = relations.filter { it.str("type") in setOf("wikipedia", "wikidata") }
+            .mapNotNull { (it["url"] as? JsonObject)?.str("resource") }
+        val related = relations.filter { it.str("type") in setOf("member of band", "collaboration", "subgroup", "supporting musician") }
+            .mapNotNull { (it["artist"] as? JsonObject)?.str("name") }
+        return MbMetadata((genres + otherTags).filter { it.second >= 0 }.map { it.first }.distinct().take(8), links, related.distinct())
+    }
+
+    private fun sameName(a: String, b: String): Boolean {
+        fun normalized(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        return a.equals(b, ignoreCase = true) || normalized(a).let { it.isNotEmpty() && it == normalized(b) }
     }
 
     /** Las etiquetas del artista (cuando el álbum no tiene). */

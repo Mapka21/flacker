@@ -51,25 +51,37 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.SendToMobile
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,12 +126,20 @@ import com.marco.audiopro.ui.components.CoverArt
 import com.marco.audiopro.ui.components.DevicesButton
 import com.marco.audiopro.ui.components.RemoteBadge
 import com.marco.audiopro.ui.components.AddToPlaylistDialog
+import com.marco.audiopro.ui.components.AppMenu
+import com.marco.audiopro.ui.components.AppMenuDivider
+import com.marco.audiopro.ui.components.AppMenuItem
 import com.marco.audiopro.ui.components.DownloadButton
 import com.marco.audiopro.ui.components.GlassChip
+import com.marco.audiopro.ui.components.GlassDialog
 import com.marco.audiopro.ui.components.LikeButton
 import com.marco.audiopro.ui.components.LyricsPane
+import com.marco.audiopro.ui.components.MenuHeader
+import com.marco.audiopro.ui.components.SendToDialog
 import com.marco.audiopro.ui.components.VisualModeButton
+import com.marco.audiopro.ui.components.VisualModeDialog
 import com.marco.audiopro.ui.components.ShareStoryButton
+import com.marco.audiopro.ui.components.ShareStoryDialog
 import com.marco.audiopro.ui.components.bouncyClick
 import com.marco.audiopro.ui.components.formatDuration
 import com.marco.audiopro.ui.components.formatMs
@@ -235,7 +255,10 @@ private fun WidePlayer(song: Song, nav: NavController, width: Dp, onPath: () -> 
 private fun PhonePlayer(song: Song, nav: NavController, onPath: () -> Unit) {
     val c = LocalApp.current
     val st by c.player.state.collectAsState()
+    val desktop = c.isDesktop
+    val contentWidth = if (desktop) Modifier else Modifier.widthIn(max = 520.dp)
     var stage by rememberSaveable { mutableStateOf(Stage.COVER) }
+    var menuSong by remember { mutableStateOf<Song?>(null) }
     // Controles por gestos (Ajustes → Reproductor); de fábrica, encendidos.
     val gestures = remember { c.settings.getString("gesture_player") != "0" }
     // Jalar hacia abajo (desde arriba o desde la portada) cierra el reproductor, como en Spotify.
@@ -257,8 +280,9 @@ private fun PhonePlayer(song: Song, nav: NavController, onPath: () -> Unit) {
             alpha = 1f - k * 0.6f
             scaleX = 1f - k * 0.08f; scaleY = 1f - k * 0.08f
         },
+        horizontalAlignment = if (desktop) Alignment.Start else Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth().then(dismissDrag).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(contentWidth.fillMaxWidth().then(dismissDrag).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).bouncyClick { nav.popBackStack() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.KeyboardArrowDown, "Cerrar", tint = Color.White, modifier = Modifier.size(28.dp))
             }
@@ -267,18 +291,24 @@ private fun PhonePlayer(song: Song, nav: NavController, onPath: () -> Unit) {
                 else Text("REPRODUCIENDO", style = Mono.copy(color = Hifi.OnArt.copy(alpha = 0.6f), fontSize = 9.sp))
                 Text(song.album ?: "", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.size(44.dp).bouncyClick { com.marco.audiopro.ui.Immersive.on = true }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Fullscreen, "Pantalla completa", tint = Color.White, modifier = Modifier.size(24.dp))
+            if (desktop) {
+                Box(Modifier.size(44.dp).bouncyClick { com.marco.audiopro.ui.Immersive.on = true }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Fullscreen, "Pantalla completa", tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                ShareStoryButton(song, size = 21, tint = Color.White)
+                VisualModeButton()
+            } else {
+                IconButton(onClick = { menuSong = song }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Default.MoreHoriz, "Más opciones", tint = Color.White)
+                }
             }
-            ShareStoryButton(song, size = 21, tint = Color.White)
-            VisualModeButton()
         }
-        AnimatedContent(stage, Modifier.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "stage") { s ->
+        AnimatedContent(stage, contentWidth.weight(1f), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "stage") { s ->
             when (s) {
                 Stage.COVER -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth().then(dismissDrag).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                         if (gestures) {
-                            // Sin botones: la portada es el control (toque, deslizar, mantener y arrastrar).
+                            // Toque, deslizamiento y arrastre al mantener presionada la portada.
                             GestureCover(
                                 playing = st.isPlaying, durationMs = st.durationMs, position = { c.player.positionMs() },
                                 onToggle = { c.player.toggle() }, onNext = { c.player.next() }, onPrevious = { c.player.previous() },
@@ -292,9 +322,13 @@ private fun PhonePlayer(song: Song, nav: NavController, onPath: () -> Unit) {
                         }
                     }
                     Column(Modifier.padding(horizontal = 24.dp)) {
-                        LcdStrip(song, c.engine, Modifier.fillMaxWidth(), onPath)
-                        Spacer(Modifier.height(14.dp))
-                        TitleBlock(song, nav)
+                        if (desktop) {
+                            LcdStrip(song, c.engine, Modifier.fillMaxWidth(), onPath)
+                            Spacer(Modifier.height(14.dp))
+                            TitleBlock(song, nav)
+                        } else {
+                            PhoneTitle(song)
+                        }
                     }
                 }
                 Stage.LYRICS -> Column(Modifier.fillMaxSize()) {
@@ -307,25 +341,137 @@ private fun PhonePlayer(song: Song, nav: NavController, onPath: () -> Unit) {
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 24.dp)) {
+        Column(contentWidth.padding(horizontal = 24.dp)) {
             SeekBar(st.durationMs)
-            // Con gestos, la portada es el control; en la letra o la cola no hay portada, así que van los botones.
-            if (gestures && stage == Stage.COVER) GestureHint(st.isPlaying) else Controls(st.isPlaying, st.isBuffering, st.shuffle, st.repeat)
-            VolumeRow()
+            if (desktop && gestures && stage == Stage.COVER) GestureHint(st.isPlaying)
+            else Controls(st.isPlaying, st.isBuffering, st.shuffle, st.repeat, phone = !desktop)
+            if (desktop) VolumeRow()
             st.error?.let { Text(it, color = Hifi.LedRed, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 StageToggle(Icons.Default.Lyrics, "Letra", stage == Stage.LYRICS) { stage = if (stage == Stage.LYRICS) Stage.COVER else Stage.LYRICS }
-                StageToggle(Icons.Default.Equalizer, "DSP", false) { nav.navigate(DspRoute) }
-                if (gestures && stage == Stage.COVER) {
-                    // Sin la fila de botones, aleatorio y repetir viven aquí abajo.
-                    StageToggle(Icons.Default.Shuffle, "Aleatorio", st.shuffle) { c.player.toggleShuffle() }
-                    StageToggle(if (st.repeat == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repetir", st.repeat != RepeatMode.OFF) { c.player.cycleRepeat() }
+                if (desktop) {
+                    StageToggle(Icons.Default.Equalizer, "DSP", false) { nav.navigate(DspRoute) }
+                    if (gestures && stage == Stage.COVER) {
+                        StageToggle(Icons.Default.Shuffle, "Aleatorio", st.shuffle) { c.player.toggleShuffle() }
+                        StageToggle(if (st.repeat == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repetir", st.repeat != RepeatMode.OFF) { c.player.cycleRepeat() }
+                    }
                 }
                 DevicesButton(size = 22)
-                if (!gestures) StageToggle(Icons.Default.Route, "Señal", false, onPath)
+                if (desktop && !gestures) StageToggle(Icons.Default.Route, "Señal", false, onPath)
                 StageToggle(Icons.AutoMirrored.Filled.QueueMusic, "Cola", stage == Stage.QUEUE) { stage = if (stage == Stage.QUEUE) Stage.COVER else Stage.QUEUE }
             }
         }
+    }
+    menuSong?.let { PhonePlayerMenu(it, nav, gestures, st.isPlaying, onPath) { menuSong = null } }
+}
+
+@Composable
+private fun PhoneTitle(song: Song) {
+    val animating by com.marco.audiopro.ui.components.rememberAnimating()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                song.title, style = Display.copy(fontSize = 26.sp, color = Color.White),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = if (animating) Modifier.basicMarquee() else Modifier,
+            )
+            Text(song.artist.orEmpty(), fontSize = 17.sp, color = Hifi.OnArt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (song.isPreview && !song.isPeer) {
+                Text("Muestra de 30 s", style = Mono.copy(color = Hifi.Accent, fontSize = 10.sp))
+            }
+        }
+        LikeButton(song, size = 26.dp)
+    }
+}
+
+private enum class PhoneAction { MENU, PLAYLIST, STORY, SEND, VISUAL, VOLUME, REMOVE_DOWNLOAD }
+
+@Composable
+private fun PhonePlayerMenu(song: Song, nav: NavController, gestures: Boolean, playing: Boolean, onPath: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalApp.current
+    var action by remember { mutableStateOf(PhoneAction.MENU) }
+    when (action) {
+        PhoneAction.MENU -> AppMenu(
+            expanded = true,
+            onDismiss = onDismiss,
+            header = {
+                val subtitle = listOfNotNull(song.artist, song.year?.toString()).joinToString(" · ")
+                MenuHeader(song.coverArt, song.title, subtitle)
+            },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (!song.isPreview && !song.isRadio) {
+                    AppMenuItem("Agregar a playlist…", Icons.AutoMirrored.Filled.PlaylistAdd) { action = PhoneAction.PLAYLIST }
+                }
+                PhoneDownloadItem(song, onRemove = { action = PhoneAction.REMOVE_DOWNLOAD })
+                AppMenuItem("Compartir en historia", Icons.Default.IosShare) { action = PhoneAction.STORY }
+                if (!song.isPreview && !song.isRadio) {
+                    AppMenuItem("Mandar a otro dispositivo…", Icons.Default.SendToMobile) { action = PhoneAction.SEND }
+                }
+                song.albumId?.let { id -> AppMenuItem("Ir al álbum", Icons.Default.Album) { onDismiss(); nav.openAlbum(id) } }
+                song.artistId?.let { id -> AppMenuItem("Ir al artista", Icons.Default.Person) { onDismiss(); nav.openArtist(id) } }
+                AppMenuDivider()
+                AppMenuItem("Formato y señal · ${song.formatLabel}", Icons.Default.Route) { onDismiss(); onPath() }
+                AppMenuItem("Ecualizador (DSP)", Icons.Default.Equalizer) { onDismiss(); nav.navigate(DspRoute) }
+                AppMenuItem("Modo visual", Icons.Default.AutoAwesome) { action = PhoneAction.VISUAL }
+                AppMenuItem("Pantalla completa", Icons.Default.Fullscreen) { onDismiss(); com.marco.audiopro.ui.Immersive.on = true }
+                if (c.player.volume != null) {
+                    AppMenuItem("Volumen", Icons.AutoMirrored.Filled.VolumeUp) { action = PhoneAction.VOLUME }
+                }
+                if (gestures) GestureHint(playing)
+            }
+        }
+        PhoneAction.PLAYLIST -> AddToPlaylistDialog(listOf(song), onDismiss)
+        PhoneAction.STORY -> ShareStoryDialog(song, onDismiss)
+        PhoneAction.SEND -> SendToDialog(listOf(song), onDismiss)
+        PhoneAction.VISUAL -> VisualModeDialog(onDismiss)
+        PhoneAction.VOLUME -> GlassDialog(onDismiss) {
+            Text("Volumen", style = Display.copy(fontSize = 22.sp))
+            VolumeRow()
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Listo") }
+        }
+        PhoneAction.REMOVE_DOWNLOAD -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("¿Quitar descarga?") },
+            text = { Text("Se borra la copia local de esta canción.") },
+            confirmButton = {
+                TextButton(onClick = { c.downloads?.remove(listOf(song)); onDismiss() }) { Text("Quitar", color = Hifi.LedRed) }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+            containerColor = Hifi.Panel,
+        )
+    }
+}
+
+@Composable
+private fun PhoneDownloadItem(song: Song, onRemove: () -> Unit) {
+    val downloads = LocalApp.current.downloads ?: return
+    if (song.isPreview) return
+    val items by downloads.items.collectAsState()
+    val item = items[song.id]
+    val active = item?.active == true
+    LaunchedEffect(downloads, active) {
+        if (!active) return@LaunchedEffect
+        while (true) {
+            downloads.pollProgress()
+            delay(1000)
+        }
+    }
+    when {
+        item?.done == true -> AppMenuItem("Quitar descarga…", Icons.Default.DownloadForOffline, iconTint = Hifi.Accent, onClick = onRemove)
+        item?.active == true -> Row(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                progress = { (item.percent / 100f).coerceIn(0.02f, 1f) }, modifier = Modifier.size(22.dp),
+                color = Hifi.Accent, trackColor = Hifi.Line, strokeWidth = 2.5.dp,
+            )
+            Spacer(Modifier.width(16.dp))
+            Text("Descargando · ${item.percent.toInt()}%", color = Hifi.TextDim, fontSize = 15.sp)
+        }
+        item?.failed == true -> AppMenuItem("Reintentar descarga", Icons.Outlined.ErrorOutline, iconTint = Hifi.LedRed) { downloads.download(listOf(song)) }
+        else -> AppMenuItem("Descargar", Icons.Outlined.Download) { downloads.download(listOf(song)) }
     }
 }
 
@@ -520,15 +666,18 @@ fun AppleBar(value: Float, onChange: (Float) -> Unit, onCommit: (Float) -> Unit,
 }
 
 @Composable
-private fun Controls(playing: Boolean, buffering: Boolean, shuffle: Boolean, repeat: RepeatMode) {
+private fun Controls(playing: Boolean, buffering: Boolean, shuffle: Boolean, repeat: RepeatMode, phone: Boolean = false) {
     val player = LocalApp.current.player
     val tick = rememberTick()
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    val skipSize = if (phone) 34.dp else 46.dp
+    val playTint = if (phone) Color.Black else Color.White
+    val playButton = if (phone) Modifier.size(68.dp).clip(CircleShape).background(Color.White) else Modifier.size(78.dp)
+    Row(Modifier.fillMaxWidth().padding(vertical = if (phone) 8.dp else 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         StageToggle(Icons.Default.Shuffle, "Aleatorio", shuffle) { tick(); player.toggleShuffle() }
-        Glyph(Icons.Default.SkipPrevious, 46.dp, "Anterior") { tick(); player.previous() }
-        Box(Modifier.size(78.dp).bouncyClick { tick(); player.toggle() }, contentAlignment = Alignment.Center) {
+        Glyph(Icons.Default.SkipPrevious, skipSize, "Anterior") { tick(); player.previous() }
+        Box(playButton.bouncyClick { tick(); player.toggle() }, contentAlignment = Alignment.Center) {
             if (buffering) {
-                CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
+                CircularProgressIndicator(Modifier.size(40.dp), color = playTint, strokeWidth = 3.dp)
             } else {
                 AnimatedContent(
                     playing,
@@ -536,10 +685,16 @@ private fun Controls(playing: Boolean, buffering: Boolean, shuffle: Boolean, rep
                         (scaleIn(spring(dampingRatio = 0.5f), 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
                     },
                     label = "playpause",
-                ) { p -> Icon(if (p) Icons.Default.Pause else Icons.Default.PlayArrow, "Reproducir", Modifier.size(64.dp), tint = Color.White) }
+                ) { p ->
+                    Icon(
+                        if (p) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (phone && p) "Pausar" else "Reproducir",
+                        Modifier.size(if (phone) 42.dp else 64.dp), tint = playTint,
+                    )
+                }
             }
         }
-        Glyph(Icons.Default.SkipNext, 46.dp, "Siguiente") { tick(); player.next() }
+        Glyph(Icons.Default.SkipNext, skipSize, "Siguiente") { tick(); player.next() }
         StageToggle(
             if (repeat == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
             "Repetir", repeat != RepeatMode.OFF,
@@ -554,7 +709,7 @@ private fun Glyph(icon: ImageVector, size: Dp, desc: String, onClick: () -> Unit
     }
 }
 
-/** Volumen (sólo PC): bocinas a los lados de una barra igual a la de avance. */
+/** Bocinas a los lados de una barra igual a la de avance. */
 @Composable
 private fun VolumeRow() {
     val player = LocalApp.current.player
@@ -717,8 +872,7 @@ private fun SignalPathSheet(song: Song, engine: AudioEngine) {
 }
 
 /**
- * En lugar de los botones: el estado y cómo se usa la portada (lo de abajo se ve sobre todo en pausa,
- * para que se aprenda sin estorbar).
+ * Guía de los gestos de portada, más visible mientras la reproducción está en pausa.
  */
 @Composable
 private fun GestureHint(playing: Boolean) {

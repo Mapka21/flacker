@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.marco.audiopro.data.info.LastFm
+import com.marco.audiopro.ui.components.Load
 import com.marco.audiopro.data.CustomCovers
 import com.marco.audiopro.ui.components.AlbumCard
 import com.marco.audiopro.ui.components.CoverEditButton
@@ -77,14 +78,12 @@ import kotlinx.coroutines.launch
 fun ArtistScreen(id: String, nav: NavController) {
     val c = LocalApp.current
     val scope = rememberCoroutineScope()
-    val loader = rememberLoad(id) {
-        coroutineScope {
-            val a = async { c.api.artist(id) }
-            val i = async { c.api.artistInfo(id) }
-            a.await() to i.await()
-        }
-    }
-    LoadBox(loader, Modifier.statusBarsPadding()) { (artist, info) ->
+    val loader = rememberLoad(id) { c.api.artist(id) }
+    LoadBox(loader, Modifier.statusBarsPadding()) { artist ->
+        val prefs by c.settings.prefs.collectAsState()
+        val metadata = rememberLoad(id to prefs.metadataLastFmKey) { c.albumInfo.artistInfo(artist) }
+        val info = (metadata.state.value as? Load.Ok)?.value
+        val uri = LocalUriHandler.current
         val albums = remember(artist) { artist.album.sortedByDescending { it.year ?: 0 } }
         var bioOpen by remember { mutableStateOf(false) }
         fun playAll(shuffle: Boolean) = scope.launch {
@@ -96,7 +95,7 @@ fun ArtistScreen(id: String, nav: NavController) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 // En la PC, cabecera ancha tipo cartel (Apple Music en Mac); en el celular, casi cuadrada.
                 Box(Modifier.fillMaxWidth().aspectRatio(if (c.isDesktop) 2.1f else 1.25f)) {
-                    ArtistImage(artist.id, artist.name, artist.coverArt, Modifier.fillMaxSize(), size = 1200, serverUrl = info.largeImageUrl)
+                    ArtistImage(artist.id, artist.name, artist.coverArt, Modifier.fillMaxSize(), size = 1200, serverUrl = artist.artistImageUrl)
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(0.35f to Color.Transparent, 1f to if (c.isDesktop) Color.Black.copy(alpha = 0.72f) else Hifi.Bg),
@@ -118,7 +117,7 @@ fun ArtistScreen(id: String, nav: NavController) {
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) { PopularSongs(artist.name, nav) }
-            val bio = info.biography?.let(LastFm::cleanLastFmText)?.takeIf { it.length > 20 }
+            val bio = info?.biography
             if (bio != null) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).animateContentSize()) {
@@ -127,16 +126,20 @@ fun ArtistScreen(id: String, nav: NavController) {
                             maxLines = if (bioOpen) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { bioOpen = !bioOpen },
                         )
+                        info.url?.let { url ->
+                            Text(info.source.label, color = Hifi.OnArt, fontSize = 12.sp,
+                                modifier = Modifier.clickable { uri.openUri(url) }.padding(vertical = 4.dp))
+                        }
                     }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Discografía") }
             items(albums, key = { it.id }) { a -> AlbumCard(a, { nav.openAlbum(a.id) }, Modifier.padding(horizontal = 4.dp), nav = nav) }
-            val similar = info.similarArtist.filter { it.id.isNotBlank() }
+            val similar = info?.similar.orEmpty()
             if (similar.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
-                        SectionHeader("Similares en tu biblioteca")
+                        SectionHeader("Artistas relacionados en tu biblioteca")
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowItems(similar, key = { it.id }) { s ->
                                 Column(Modifier.width(96.dp).clickable { nav.openArtist(s.id) }, horizontalAlignment = Alignment.CenterHorizontally) {

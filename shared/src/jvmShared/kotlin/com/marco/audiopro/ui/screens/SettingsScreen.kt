@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.marco.audiopro.data.MetadataProvider
 import com.marco.audiopro.data.ReplayGainMode
 import com.marco.audiopro.data.StreamQuality
 import com.marco.audiopro.ui.components.GlassChip
@@ -225,13 +226,19 @@ fun SettingsScreen(nav: NavController) {
             Hint(if (c.isDesktop) "En PC el sync se calcula solo con la posición real de la salida; ajústalo sólo si lo notas desfasado." else "Si el fondo va adelantado al sonido (pasa con audífonos Bluetooth), súbelo a ~200 ms.")
         }
 
-        SectionHeader("Reseñas de álbum")
+        SectionHeader("Datos de los discos")
         Card {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetadataProvider.entries.forEach { source ->
+                    GlassChip(source.label, prefs.metadataProvider == source) { c.settings.updatePrefs { it.copy(metadataProvider = source) } }
+                }
+            }
+            Hint("MusicBrainz funciona sin cuenta. Si falta la key de Last.fm o falla la consulta, se usa MusicBrainz.")
+            Spacer(Modifier.height(10.dp))
             KeyField("API key de Last.fm", prefs.lastFmKey) { k -> c.settings.updatePrefs { it.copy(lastFmKey = k) } }
-            Hint("Gratis en last.fm/api/account/create. Sin ella se usan las notas que Navidrome ya trae de Last.fm.")
             Spacer(Modifier.height(10.dp))
             KeyField("API key de Anthropic (Claude)", prefs.anthropicKey) { k -> c.settings.updatePrefs { it.copy(anthropicKey = k) } }
-            Hint("Opcional, en console.anthropic.com. Si Last.fm no tiene nada del álbum, Claude escribe una reseña (una vez por álbum, queda guardada).")
+            Hint("Opcional. Si no hay descripción publicada, Claude escribe una reseña y la guarda en este dispositivo.")
         }
 
         c.cache?.let { cache ->

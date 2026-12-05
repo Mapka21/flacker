@@ -61,6 +61,8 @@ interface AppGraph {
     val isDesktop: Boolean
     /** Actualizarse desde la app (releases de GitHub); null donde no aplica (pruebas). */
     val updates: Updates? get() = null
+    /** Tus estadísticas de escucha llevadas por Flacker (sin Last.fm); null donde no se lleva. */
+    val listenStats: com.marco.audiopro.data.ListenStats? get() = null
 }
 
 val LocalApp = staticCompositionLocalOf<AppGraph> { error("AppGraph no provisto") }

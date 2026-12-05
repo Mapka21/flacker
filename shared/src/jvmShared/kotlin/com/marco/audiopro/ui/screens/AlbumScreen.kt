@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -377,7 +378,7 @@ private fun InfoCard(album: Album, nav: NavController, modifier: Modifier, scrol
         AboutAlbum(album)
 
         Spacer(Modifier.height(10.dp))
-        Text("Datos de tu servidor (etiquetas de los archivos) y de Last.fm.", style = Mono.copy(color = Hifi.TextFaint, fontSize = 9.sp))
+        Text("La ficha técnica usa las etiquetas de tus archivos.", style = Mono.copy(color = Hifi.TextFaint, fontSize = 9.sp))
     }
 }
 
@@ -392,15 +393,18 @@ private fun Fact(label: String, value: String) {
     }
 }
 
-/** La reseña completa (Last.fm → Navidrome → IA) con etiquetas y oyentes. */
+/** Descripción del disco y procedencia de sus etiquetas. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutAlbum(album: Album) {
     val c = LocalApp.current
     val scope = rememberCoroutineScope()
-    var summary by remember(album.id) { mutableStateOf<AlbumSummary?>(null) }
-    var loading by remember(album.id) { mutableStateOf(true) }
-    LaunchedEffect(album.id) {
+    val prefs by c.settings.prefs.collectAsState()
+    val uri = LocalUriHandler.current
+    val key = album.id to prefs.metadataLastFmKey
+    var summary by remember(key) { mutableStateOf<AlbumSummary?>(null) }
+    var loading by remember(key) { mutableStateOf(true) }
+    LaunchedEffect(key) {
         summary = runCatching { c.albumInfo.summary(album) }.getOrElse { AlbumSummary(error = it.message) }
         loading = false
     }
@@ -408,7 +412,8 @@ private fun AboutAlbum(album: Album) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("ACERCA DEL ÁLBUM", style = Mono.copy(color = Hifi.Text, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
         if (s != null && s.source != InfoSource.NONE) {
-            Box(Modifier.border(1.dp, Hifi.AccentDim, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+            val link = s.url?.let { url -> Modifier.clickable { uri.openUri(url) } } ?: Modifier
+            Box(Modifier.then(link).border(1.dp, Hifi.AccentDim, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                 Text(s.source.label.uppercase(), style = Mono.copy(color = Hifi.Accent, fontSize = 9.sp))
             }
         }
@@ -421,6 +426,7 @@ private fun AboutAlbum(album: Album) {
     }
     if (s != null && s.tags.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
+        s.tagSource?.let { Text("Etiquetas · ${it.label}", style = Mono.copy(color = Hifi.TextDim, fontSize = 10.sp)) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             s.tags.forEach { t ->
                 Text(
@@ -433,9 +439,10 @@ private fun AboutAlbum(album: Album) {
     if (s?.listeners != null) {
         Spacer(Modifier.height(10.dp))
         val nf = NumberFormat.getIntegerInstance()
-        Text("${nf.format(s.listeners)} oyentes · ${nf.format(s.playcount ?: 0)} reproducciones en Last.fm", style = Mono.copy(color = Hifi.TextFaint, fontSize = 10.sp))
+        val counts = listOfNotNull("${nf.format(s.listeners)} oyentes", s.playcount?.let { "${nf.format(it)} reproducciones" })
+        Text("${counts.joinToString(" · ")} en Last.fm", style = Mono.copy(color = Hifi.TextFaint, fontSize = 10.sp))
     }
-    val hasKey = c.settings.prefs.collectAsState().value.anthropicKey.isNotBlank()
+    val hasKey = prefs.anthropicKey.isNotBlank()
     if (!loading && hasKey && (s?.text == null || s.source == InfoSource.CLAUDE)) {
         TextButton(onClick = {
             loading = true

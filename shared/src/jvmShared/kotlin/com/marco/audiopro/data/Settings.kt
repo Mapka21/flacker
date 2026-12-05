@@ -18,6 +18,10 @@ enum class StreamQuality(val label: String, val format: String?, val maxBitRate:
 
 enum class ReplayGainMode(val label: String) { OFF("Apagado"), TRACK("Por pista"), ALBUM("Por álbum") }
 
+enum class MetadataProvider(val label: String) {
+    MUSICBRAINZ("MusicBrainz (gratis)"), LASTFM("Last.fm (requiere key Pro)"),
+}
+
 data class AppPrefs(
     val wifiQuality: StreamQuality = StreamQuality.ORIGINAL,
     val mobileQuality: StreamQuality = StreamQuality.OPUS_160,
@@ -34,7 +38,10 @@ data class AppPrefs(
     /** Modo visual: el fondo reacciona a la música con el preset elegido. */
     val visualMode: Boolean = true,
     val visualPreset: VisualPreset = VisualPreset.PORTADA,
-)
+    val metadataProvider: MetadataProvider = MetadataProvider.MUSICBRAINZ,
+) {
+    val metadataLastFmKey: String? get() = lastFmKey.trim().takeIf { metadataProvider == MetadataProvider.LASTFM && it.isNotEmpty() }
+}
 
 /** Almacenamiento clave-valor de cada plataforma (SharedPreferences en Android, Preferences en PC). */
 interface KeyValueStore {
@@ -88,6 +95,7 @@ class Settings(private val sp: KeyValueStore) {
         replayGainPreampDb = sp.getFloat("rg_pre", 0f),
         visualOffsetMs = sp.getInt("vis_off", 40),
         lastFmKey = sp.getString("lastfm").orEmpty(),
+        metadataProvider = enumOr(sp.getString("metadata_provider"), MetadataProvider.MUSICBRAINZ),
         lastFmUser = sp.getString("lastfm_user").orEmpty(),
         anthropicKey = sp.getString("anthropic").orEmpty(),
         accent = enumOr(sp.getString("accent"), AccentTheme.PLATA),
@@ -107,6 +115,7 @@ class Settings(private val sp: KeyValueStore) {
                 "rg_pre" to p.replayGainPreampDb,
                 "vis_off" to p.visualOffsetMs,
                 "lastfm" to p.lastFmKey.trim(),
+                "metadata_provider" to p.metadataProvider.name,
                 "lastfm_user" to p.lastFmUser.trim(),
                 "anthropic" to p.anthropicKey.trim(),
                 "accent" to p.accent.name,

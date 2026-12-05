@@ -36,6 +36,7 @@ import com.marco.audiopro.data.Settings
 import com.marco.audiopro.data.info.AlbumInfoRepository
 import com.marco.audiopro.data.info.ClaudeReviewer
 import com.marco.audiopro.data.info.LastFm
+import com.marco.audiopro.data.info.Wikipedia
 import com.marco.audiopro.data.info.LyricsRepository
 import com.marco.audiopro.connect.ConnectService
 import com.marco.audiopro.data.subsonic.SubsonicApi
@@ -117,7 +118,8 @@ class DesktopGraph : AppGraph {
         desktopPlayer.eq = e.eq
         desktopPlayer.onSignal = { e.signal.value = it }
     }
-    override val albumInfo = AlbumInfoRepository(dataDir, api, LastFm(http), ClaudeReviewer(), settings)
+    private val musicBrainz = com.marco.audiopro.data.meta.MusicBrainz(http)
+    override val albumInfo = AlbumInfoRepository(dataDir, api, LastFm(http), ClaudeReviewer(), settings, musicBrainz, Wikipedia(http))
     override val likes = Likes(api, scope)
     override val discover = com.marco.audiopro.data.discover.DiscoverRepository(http, api, dataDir)
     override val playlists = com.marco.audiopro.data.PlaylistStore(api)
@@ -137,12 +139,13 @@ class DesktopGraph : AppGraph {
     )
     /** Lo que ve la UI: este reproductor o el del dispositivo que controlas con Connect. */
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val musicBrainz = com.marco.audiopro.data.meta.MusicBrainz(http)
     override val radio = com.marco.audiopro.data.radio.RadioBrowser(http)
     override val genres = com.marco.audiopro.data.meta.GenreIndex(api, musicBrainz, dataDir, scope)
     override val fixer = com.marco.audiopro.data.meta.MetadataFixer(musicBrainz, JaudioTagIO(), lyrics, dataDir, genres)
     override val cast = com.marco.audiopro.cast.CastService(http, api, uiScope, isLocal = { com.marco.audiopro.data.local.LocalMode.isOn(settings) }, decoder = FfmpegPcmDecoder())
     override val player = RoutedPlayer(desktopPlayer, connect, uiScope, cast)
+    /** Tus horas, racha y artista del mes, contados por Flacker mientras suena. */
+    override val listenStats = com.marco.audiopro.data.ListenStats(settings).also { it.attach(player, scope) }
     /** Me gusta, playlists, portadas y ajustes al día entre tus dispositivos. */
     val sync by lazy { com.marco.audiopro.data.SyncService(settings, covers, likes, playlists, connect, scope) }
 
@@ -315,7 +318,7 @@ fun java.awt.Window.useFlackerIcons() {
 
 /**
  * En pantalla completa, como con el control: ←/→ giran, ↑/↓ acercan, +/− velocidad, F forma de las
- * ondas, Espacio sigue siendo pausa, [ y ] mueven la letra, 0 regresa todo a como estaba.
+ * ondas, Espacio sigue siendo pausa, 0 regresa todo a como estaba.
  */
 private fun immersiveKey(e: KeyEvent): Boolean {
     val vc = com.marco.audiopro.ui.viz.VizControl
@@ -330,8 +333,6 @@ private fun immersiveKey(e: KeyEvent): Boolean {
         Key.N, Key.PageDown -> { com.marco.audiopro.ui.viz.Neon360Control.move(1, 0); Immersive.toast = "Escena del 360: ${com.marco.audiopro.ui.viz.Neon360Control.scene + 1}" }
         Key.PageUp -> { com.marco.audiopro.ui.viz.Neon360Control.move(-1, 0); Immersive.toast = "Escena del 360: ${com.marco.audiopro.ui.viz.Neon360Control.scene + 1}" }
         Key.A -> Immersive.swapNow = true
-        Key.LeftBracket -> Immersive.nudgeLyrics(-100)
-        Key.RightBracket -> Immersive.nudgeLyrics(100)
         Key.Zero -> { vc.reset(); com.marco.audiopro.ui.viz.Neon360Control.manual = false; Immersive.toast = "Visuales como estaban (escenas solas)" }
         else -> return false
     }
