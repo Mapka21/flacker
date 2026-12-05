@@ -3,6 +3,9 @@ package com.marco.audiopro.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -87,14 +90,14 @@ fun HomeBento(
             Row(Modifier.height(250.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 NowPlayingHero(nav, true, fallback, { fallback?.let { onPlayAlbum(it.id) } }, Modifier.weight(2f).enter(0))
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    MonthTile(sum, Modifier.weight(1f).fillMaxWidth().enter(1))
+                    MonthTile(sum, Modifier.weight(1f).fillMaxWidth().enter(1)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2))
-                        TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3))
+                        StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
+                        TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
                     }
                 }
             }
-            Row(Modifier.height(330.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Row(Modifier.height(380.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 BentoTile(Modifier.weight(1.3f).fillMaxHeight().enter(4)) {
                     UnheardPanel(unheard, columns = 3, nav, onPlay = { onPlayAlbum(it.id) }, modifier = Modifier.fillMaxSize())
                 }
@@ -106,14 +109,14 @@ fun HomeBento(
         Column(pad, verticalArrangement = Arrangement.spacedBy(gap)) {
             NowPlayingHero(nav, width > 600.dp, fallback, { fallback?.let { onPlayAlbum(it.id) } }, Modifier.fillMaxWidth().enter(0))
             Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                MonthTile(sum, Modifier.weight(1.4f).fillMaxHeight().enter(1))
-                StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2))
+                MonthTile(sum, Modifier.weight(1.4f).fillMaxHeight().enter(1)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
+                StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
             }
             Row(Modifier.height(170.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3))
+                TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
                 PlaylistsTile(nav, Modifier.weight(1f).fillMaxHeight().enter(4), compact = true)
             }
-            if (unheard.isNotEmpty()) BentoTile(Modifier.fillMaxWidth().height(330.dp).enter(5)) {
+            if (unheard.isNotEmpty()) BentoTile(Modifier.fillMaxWidth().height(380.dp).enter(5)) {
                 UnheardPanel(unheard, columns = 3, nav, onPlay = { onPlayAlbum(it.id) }, modifier = Modifier.fillMaxSize())
             }
             MixesTile(nav, Modifier.fillMaxWidth().height(210.dp).enter(6))
@@ -142,8 +145,8 @@ private fun Kicker(text: String) = Text(text, style = Mono.copy(color = Color.Wh
 
 /** "Este mes": horas que cuentan hacia arriba, canciones y barras de los últimos 14 días. */
 @Composable
-private fun MonthTile(s: ListenSummary?, modifier: Modifier) {
-    BentoTile(modifier, MonthColor) {
+private fun MonthTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
+    BentoTile(modifier, MonthColor, onClick) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Kicker("ESTE MES")
@@ -176,8 +179,8 @@ private fun MonthTile(s: ListenSummary?, modifier: Modifier) {
 
 /** Racha: días seguidos escuchando, con tu récord. */
 @Composable
-private fun StreakTile(s: ListenSummary?, modifier: Modifier) {
-    BentoTile(modifier, StreakColor) {
+private fun StreakTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
+    BentoTile(modifier, StreakColor, onClick) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocalFireDepartment, null, tint = Color(0xFFFFB347), modifier = Modifier.size(18.dp))
@@ -194,13 +197,13 @@ private fun StreakTile(s: ListenSummary?, modifier: Modifier) {
 
 /** Tu artista del mes, con su portada y su color. */
 @Composable
-private fun TopArtistTile(s: ListenSummary?, modifier: Modifier) {
+private fun TopArtistTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalApp.current
     val ctx = LocalPlatformContext.current
     var tint by remember(s?.topArtistCover) { mutableStateOf<Color?>(null) }
     LaunchedEffect(s?.topArtistCover) { s?.topArtistCover?.let { coverColors(ctx, c.api, it)?.let { cc -> tint = lerp(cc.accent, Color.Black, 0.35f) } } }
     val color by animateColorAsState(tint ?: Color(0xFF2C2C34), tween(600), label = "artistTile")
-    BentoTile(modifier, color) {
+    BentoTile(modifier, color, onClick) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Kicker("TU ARTISTA DEL MES")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,30 +230,50 @@ private fun MixesTile(nav: NavController, modifier: Modifier) {
             if (gs.isEmpty()) Text("Leyendo tus géneros…", fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f))
             gs.chunked(2).forEach { row ->
                 Row(Modifier.weight(1f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { g ->
-                        Row(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.22f))
-                                .bouncyClick { scope.launch { runCatching { genreMix(c, g) }.onSuccess { if (it.isNotEmpty()) c.player.play(it) } } }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CoverArt(g.covers.firstOrNull(), Modifier.fillMaxHeight().aspectRatio(1f), size = 160, corner = 8.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
-                                    Text("Mix", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
-                                }
-                            }
-                        }
-                    }
+                    row.forEach { g -> MixCard(g, Modifier.weight(1f).fillMaxHeight()) { scope.launch { runCatching { genreMix(c, g) }.onSuccess { if (it.isNotEmpty()) c.player.play(it) } } } }
                     if (row.size < 2) Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
 }
+
+/**
+ * Un mix como los "Daily Mix": collage de 4 portadas del género a sangre, oscurecido hacia abajo,
+ * con su nombre grande y un botón de play que crece al pasar el mouse.
+ */
+@Composable
+private fun MixCard(g: com.marco.audiopro.data.meta.GenreEntry, modifier: Modifier, onPlay: () -> Unit) {
+    val hover = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "mix")
+    Box(
+        modifier.clip(RoundedCornerShape(16.dp)).hoverable(hover).bouncyClick(onClick = onPlay),
+    ) {
+        // Collage 2×2 (o la que haya).
+        val cs = g.covers.take(4)
+        Column(Modifier.fillMaxSize().graphicsLayer { val s = 1f + 0.05f * lift; scaleX = s; scaleY = s }) {
+            (0 until 2).forEach { r ->
+                Row(Modifier.weight(1f)) {
+                    (0 until 2).forEach { col ->
+                        CoverArt(cs.getOrNull((r * 2 + col) % cs.size.coerceAtLeast(1)), Modifier.weight(1f).fillMaxHeight(), size = 160, corner = 0.dp)
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.05f), 0.55f to Color.Black.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text("MIX", style = Mono.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, letterSpacing = 1.4.sp))
+            Text(g.name, style = Display.copy(fontSize = 17.sp, color = Color.White, lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(10.dp).size(34.dp).graphicsLayer { val s = 0.9f + 0.2f * lift; scaleX = s; scaleY = s; alpha = 0.75f + 0.25f * lift }
+                .shadow(10.dp, CircleShape).clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.PlayArrow, "Poner el mix", tint = Color.Black, modifier = Modifier.size(20.dp)) }
+    }
+}
+
 
 /** Tus playlists: Me gusta y las primeras, a un toque. */
 @Composable

@@ -277,6 +277,7 @@ fun ProfileScreen(nav: NavController) {
                 lf?.let { "${fmt(it.scrobbles)} scrobbles${it.registered?.let { r -> " · desde ${yearOf(r)}" } ?: ""}" }
                     ?: "Tus números, gráficas, tops y scrobbles, aquí adentro",
             ) { go(LastFmRoute) }
+            ActionRow(Icons.Default.Insights, "Tu resumen", "Tu semana o tu mes en música: horas, collage de discos y tus tops") { go(com.marco.audiopro.ui.RecapRoute) }
             ActionRow(Icons.Default.Group, "Amigos", "Lo que están escuchando tus amigos de Last.fm, en vivo") { go(com.marco.audiopro.ui.FriendsRoute) }
 
             // Herramientas.
