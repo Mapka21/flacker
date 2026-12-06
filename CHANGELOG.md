@@ -2,6 +2,23 @@
 
 Lo más nuevo arriba. Las descargas de cada versión están en [Releases](https://github.com/Mapka21/flacker/releases).
 
+- **v3.5**:
+  - **Inicio en mosaico**: "Sonando ahora" grande con la funda y el vinilo que sale al sonar, **Tu mes** en una sola
+    tarjeta (horas, canciones, racha, tu artista #1 y tus discos en abanico), **Aún sin escuchar** en carrusel tipo
+    Cover Flow, **Mixes para ti** con collage de portadas y tus playlists a un toque.
+  - **Tu resumen** semanal o mensual, tipo Wrapped: horas, canciones, días con música, tu artista #1, el collage de
+    tus 9 discos más escuchados y tus tops. **Compártelo** como historia (1080×1920) o collage cuadrado (1080×1080):
+    en el cel va directo a Instagram; en la PC se copia y se guarda en Imágenes\Flacker.
+  - **Flacker lleva tus escuchas** sola (ya no depende de Last.fm, que cerró su API): una canción cuenta al oírla a la
+    mitad o 4 minutos.
+  - **Datos de los discos de MusicBrainz** por defecto (reseñas, bio y similares); Last.fm queda como opción en Ajustes.
+  - **Menú de la PC solo con íconos**: el nombre sale al pasar el mouse; logo nuevo de vinilo y barra de arriba más
+    limpia (⋯ con aleatorio, modo visual, pantalla completa, Connect y miniplayer).
+  - **La rueda del mouse mueve las filas** de lado y todo entra con animación; géneros por familias con pestañas.
+  - **Agregar a playlist como en Spotify**: "+" al pasar el mouse sobre una canción.
+  - **Reproductor del cel ordenado**: menos botones a la vista, lo demás en el menú ⋯.
+  - Se quitó la letra gigante inmersiva; queda la letra en vivo estilo Apple.
+
 - **v3.4**:
   - **Se actualiza sola**: cuando sale una versión nueva, arriba aparece "Ya salió Flacker X · Actualizar". Un toque y
     se baja con su barra de avance. En la PC Flacker se cierra, se instala y se vuelve a abrir sola; en el celular se
