@@ -296,7 +296,7 @@ fun ShareStoryDialog(song: Song, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun StoryAction(label: String, icon: ImageVector, primary: Boolean = false, busy: Boolean, onClick: () -> Unit) {
+internal fun StoryAction(label: String, icon: ImageVector, primary: Boolean = false, busy: Boolean, onClick: () -> Unit) {
     val fg = if (primary) Color.Black else Color.White
     Row(
         Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
@@ -388,7 +388,7 @@ fun renderLyricStory(measurer: TextMeasurer, d: StoryData, lines: List<String>, 
 private val saturate = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) })
 
 /** La portada "derretida": se achica a unos pocos pixeles y se vuelve a agrandar suave. */
-private fun DrawScope.meltedArt(art: ImageBitmap?, sw: List<Color>) {
+internal fun DrawScope.meltedArt(art: ImageBitmap?, sw: List<Color>) {
     if (art == null) {
         drawRect(Brush.linearGradient(listOf(sw[0], sw[1], sw[3]), Offset.Zero, Offset(W, H)))
         return
@@ -404,7 +404,7 @@ private fun DrawScope.meltedArt(art: ImageBitmap?, sw: List<Color>) {
     drawImage(tiny, IntOffset.Zero, IntSize(6, 10), IntOffset.Zero, IntSize(W.toInt(), H.toInt()), filterQuality = FilterQuality.High, colorFilter = saturate)
 }
 
-private fun DrawScope.measureText(
+internal fun DrawScope.measureText(
     m: TextMeasurer, s: String, w: Float, size: Float, weight: FontWeight, lines: Int = 1,
     align: TextAlign = TextAlign.Start, spacing: Float = 0f, color: Color = Color.White, lineHeight: Float = 1.1f,
 ): TextLayoutResult = m.measure(
@@ -417,7 +417,7 @@ private fun DrawScope.measureText(
     density = this, layoutDirection = LayoutDirection.Ltr,
 )
 
-private fun DrawScope.text(
+internal fun DrawScope.text(
     m: TextMeasurer, s: String, x: Float, y: Float, w: Float, size: Float,
     weight: FontWeight = FontWeight.Normal, color: Color = Color.White, lines: Int = 1,
     align: TextAlign = TextAlign.Start, spacing: Float = 0f,
@@ -428,7 +428,7 @@ private fun DrawScope.text(
 }
 
 /** Portada con sombra suave y esquinas redondas. */
-private fun DrawScope.cover(art: ImageBitmap?, x: Float, y: Float, s: Float, corner: Float, sw: List<Color>, shadow: Boolean = true) {
+internal fun DrawScope.cover(art: ImageBitmap?, x: Float, y: Float, s: Float, corner: Float, sw: List<Color>, shadow: Boolean = true) {
     if (shadow) for (i in 14 downTo 1) {
         val g = i * 5f
         drawRoundRect(Color.Black.copy(alpha = 0.035f), Offset(x - g * 0.6f, y - g * 0.2f + 26f), Size(s + g * 1.2f, s + g * 1.2f), CornerRadius(corner + g))

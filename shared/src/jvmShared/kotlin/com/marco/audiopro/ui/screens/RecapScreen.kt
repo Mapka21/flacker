@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,6 +54,8 @@ import com.marco.audiopro.data.RecapPeriod
 import com.marco.audiopro.ui.components.ArrowRow
 import com.marco.audiopro.ui.components.CoverArt
 import com.marco.audiopro.ui.components.GlassChip
+import com.marco.audiopro.ui.components.RecapShareDialog
+import com.marco.audiopro.ui.components.bouncyClick
 import com.marco.audiopro.ui.components.ScreenBackButton
 import com.marco.audiopro.ui.components.appear
 import com.marco.audiopro.ui.components.rememberCountUp
@@ -71,13 +76,27 @@ fun RecapScreen(nav: NavController) {
     val data = c.listenStats?.data?.collectAsState()?.value ?: ListenData()
     var period by rememberSaveable { mutableStateOf(RecapPeriod.WEEK) }
     val recap = remember(data, period) { ListenStats.recap(data, period) }
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing) RecapShareDialog(recap) { sharing = false }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 760.dp
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF5B2A86).copy(alpha = 0.65f), Color.Transparent)))) {
                     Column(Modifier.statusBarsPadding().padding(bottom = 10.dp)) {
-                        ScreenBackButton(nav)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            ScreenBackButton(nav)
+                            Spacer(Modifier.weight(1f))
+                            if (recap.plays > 0) Row(
+                                Modifier.padding(end = 20.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                                    .bouncyClick { sharing = true }.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Default.IosShare, null, tint = Color.Black, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Compartir", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Column(Modifier.padding(horizontal = 24.dp)) {
                             Text("TU RESUMEN", style = Mono.copy(color = Color.White.copy(alpha = 0.7f), letterSpacing = 1.4.sp))
                             Text(recap.title, style = Display.copy(fontSize = if (wide) 44.sp else 30.sp, color = Color.White, letterSpacing = (-0.8).sp))

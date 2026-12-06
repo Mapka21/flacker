@@ -56,10 +56,14 @@ class LayoutProbeTest {
                 "library" to { navigate(com.marco.audiopro.ui.LibraryRoute(0)) },
                 "artists" to { navigate(com.marco.audiopro.ui.LibraryRoute(1)) },
                 "album" to { navigate(com.marco.audiopro.ui.AlbumRoute(albumId)) },
+                "recap" to { navigate(com.marco.audiopro.ui.RecapRoute) },
             )) {
                 rec.ui { nav!!.go() }
                 rec.idle(6000)
                 rec.still("$name-$w")
+            }
+            if (System.getenv("MARCO_PROBE_SHARE") != null) { // el botón "Compartir" del resumen (arriba a la derecha)
+                rec.cursorAt(w - 100f, 97f); rec.click(); rec.idle(8000); rec.still("recap-share-$w")
             }
             if (w < 1240) { // la barra de íconos abierta al dejar el mouse encima
                 rec.cursorAt(36f, 300f); rec.idle(1500); rec.still("rail-open-$w")

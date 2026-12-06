@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -52,6 +54,8 @@ import coil3.compose.LocalPlatformContext
 import com.marco.audiopro.core.LocalApp
 import com.marco.audiopro.data.ListenStats
 import com.marco.audiopro.data.ListenSummary
+import com.marco.audiopro.data.ListenItem
+import com.marco.audiopro.data.RecapPeriod
 import com.marco.audiopro.data.subsonic.Album
 import com.marco.audiopro.ui.LikedRoute
 import com.marco.audiopro.ui.components.CoverArt
@@ -59,7 +63,6 @@ import com.marco.audiopro.ui.components.LikedCover
 import com.marco.audiopro.ui.components.bouncyClick
 import com.marco.audiopro.ui.components.coverColors
 import com.marco.audiopro.ui.components.rememberCountUp
-import com.marco.audiopro.ui.components.rememberGrow
 import com.marco.audiopro.ui.openPlaylist
 import com.marco.audiopro.ui.theme.Display
 import com.marco.audiopro.ui.theme.Hifi
@@ -68,7 +71,6 @@ import kotlinx.coroutines.launch
 
 /** Colores propios de cada tarjeta del mosaico (como los de Sosu: cada una con su tono). */
 private val MonthColor = Color(0xFF3A2A73)
-private val StreakColor = Color(0xFF7A3E10)
 private val MixesColor = Color(0xFF184A4A)
 private val ListsColor = Color(0xFF4A1F3D)
 
@@ -83,43 +85,33 @@ fun HomeBento(
     val c = LocalApp.current
     val data = c.listenStats?.data?.collectAsState()?.value
     val sum = remember(data) { data?.let { ListenStats.summarize(it) } }
+    val topAlbums = remember(data) { data?.let { d -> ListenStats.recap(d, RecapPeriod.MONTH).topAlbums.map { it.first } }.orEmpty() }
+    val openRecap = { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
     val gap = 16.dp
     val pad = Modifier.padding(horizontal = 16.dp)
     if (width > 980.dp) {
         Column(pad, verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(Modifier.height(250.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 NowPlayingHero(nav, true, fallback, { fallback?.let { onPlayAlbum(it.id) } }, Modifier.weight(2f).enter(0))
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    MonthTile(sum, Modifier.weight(1f).fillMaxWidth().enter(1)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-                        TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-                    }
-                }
+                StatsCard(sum, topAlbums, Modifier.weight(1f).fillMaxHeight().enter(1), openRecap)
             }
             Row(Modifier.height(380.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                BentoTile(Modifier.weight(1.3f).fillMaxHeight().enter(4)) {
+                BentoTile(Modifier.weight(1.3f).fillMaxHeight().enter(2)) {
                     UnheardPanel(unheard, columns = 3, nav, onPlay = { onPlayAlbum(it.id) }, modifier = Modifier.fillMaxSize())
                 }
-                MixesTile(nav, Modifier.weight(1f).fillMaxHeight().enter(5))
-                PlaylistsTile(nav, Modifier.weight(1f).fillMaxHeight().enter(6))
+                MixesTile(nav, Modifier.weight(1f).fillMaxHeight().enter(3))
+                PlaylistsTile(nav, Modifier.weight(1f).fillMaxHeight().enter(4))
             }
         }
     } else {
         Column(pad, verticalArrangement = Arrangement.spacedBy(gap)) {
             NowPlayingHero(nav, width > 600.dp, fallback, { fallback?.let { onPlayAlbum(it.id) } }, Modifier.fillMaxWidth().enter(0))
-            Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                MonthTile(sum, Modifier.weight(1.4f).fillMaxHeight().enter(1)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-                StreakTile(sum, Modifier.weight(1f).fillMaxHeight().enter(2)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-            }
-            Row(Modifier.height(170.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                TopArtistTile(sum, Modifier.weight(1f).fillMaxHeight().enter(3)) { nav.navigate(com.marco.audiopro.ui.RecapRoute) }
-                PlaylistsTile(nav, Modifier.weight(1f).fillMaxHeight().enter(4), compact = true)
-            }
-            if (unheard.isNotEmpty()) BentoTile(Modifier.fillMaxWidth().height(380.dp).enter(5)) {
+            StatsCard(sum, topAlbums, Modifier.fillMaxWidth().height(200.dp).enter(1), openRecap)
+            PlaylistsTile(nav, Modifier.fillMaxWidth().height(170.dp).enter(2), compact = true)
+            if (unheard.isNotEmpty()) BentoTile(Modifier.fillMaxWidth().height(380.dp).enter(3)) {
                 UnheardPanel(unheard, columns = 3, nav, onPlay = { onPlayAlbum(it.id) }, modifier = Modifier.fillMaxSize())
             }
-            MixesTile(nav, Modifier.fillMaxWidth().height(210.dp).enter(6))
+            MixesTile(nav, Modifier.fillMaxWidth().height(210.dp).enter(4))
         }
     }
 }
@@ -143,76 +135,67 @@ private fun BentoTile(modifier: Modifier, color: Color? = null, onClick: (() -> 
 @Composable
 private fun Kicker(text: String) = Text(text, style = Mono.copy(color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, letterSpacing = 1.2.sp))
 
-/** "Este mes": horas que cuentan hacia arriba, canciones y barras de los últimos 14 días. */
+/**
+ * Tu mes en una sola tarjeta: horas, canciones, racha, tu artista #1 y tus 3 discos en abanico.
+ * Toma el color de tu disco más escuchado. Un toque abre "Tu resumen" (con el collage para compartir).
+ */
 @Composable
-private fun MonthTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
-    BentoTile(modifier, MonthColor, onClick) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                Kicker("ESTE MES")
-                if (s == null || s.monthPlays == 0) {
-                    Text("Pon algo y aquí verás tus horas", fontSize = 14.sp, color = Color.White.copy(alpha = 0.8f))
-                } else {
-                    Column {
-                        val mins = rememberCountUp(s.monthSecs / 60, 1100)
-                        Text(if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min", style = Display.copy(fontSize = 28.sp, color = Color.White, letterSpacing = (-0.6).sp), maxLines = 1)
-                        Text("${s.monthPlays} canciones", fontSize = 12.sp, color = Color.White.copy(alpha = 0.75f))
-                    }
-                }
-            }
-            if (s != null && s.monthPlays > 0) {
-                val grow by rememberGrow(900)
-                val max = (s.last14.maxOrNull() ?: 0L).coerceAtLeast(1L)
-                Row(Modifier.width(110.dp).fillMaxHeight(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                    s.last14.forEachIndexed { i, v ->
-                        val t = ((grow * 18f - i) / 4f).coerceIn(0f, 1f)
-                        Box(
-                            Modifier.weight(1f).fillMaxHeight(((v.toFloat() / max).coerceAtLeast(0.05f) * t).coerceAtLeast(0.01f))
-                                .clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = if (i == s.last14.lastIndex) 0.95f else 0.45f)),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Racha: días seguidos escuchando, con tu récord. */
-@Composable
-private fun StreakTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
-    BentoTile(modifier, StreakColor, onClick) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.LocalFireDepartment, null, tint = Color(0xFFFFB347), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp)); Kicker("RACHA")
-            }
-            val days = s?.streak ?: 0
-            Column {
-                Text(if (days == 1) "1 día" else "$days días", style = Display.copy(fontSize = 26.sp, color = Color.White), maxLines = 1)
-                if ((s?.bestStreak ?: 0) > days) Text("Récord: ${s!!.bestStreak}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
-            }
-        }
-    }
-}
-
-/** Tu artista del mes, con su portada y su color. */
-@Composable
-private fun TopArtistTile(s: ListenSummary?, modifier: Modifier, onClick: () -> Unit) {
+private fun StatsCard(s: ListenSummary?, top: List<ListenItem>, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalApp.current
     val ctx = LocalPlatformContext.current
-    var tint by remember(s?.topArtistCover) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(s?.topArtistCover) { s?.topArtistCover?.let { coverColors(ctx, c.api, it)?.let { cc -> tint = lerp(cc.accent, Color.Black, 0.35f) } } }
-    val color by animateColorAsState(tint ?: Color(0xFF2C2C34), tween(600), label = "artistTile")
+    val lead = top.firstOrNull()?.cover
+    var tint by remember(lead) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(lead) { lead?.let { coverColors(ctx, c.api, it)?.let { cc -> tint = lerp(cc.accent, Color.Black, 0.3f) } } }
+    val color by animateColorAsState(tint ?: MonthColor, tween(600), label = "statsCard")
     BentoTile(modifier, color, onClick) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Kicker("TU ARTISTA DEL MES")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (s?.topArtistCover != null) {
-                    CoverArt(s.topArtistCover, Modifier.size(38.dp).shadow(8.dp, CircleShape), size = 120, corner = 38.dp)
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(s?.topArtist ?: "Todavía nadie", style = Display.copy(fontSize = 18.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Kicker("TU MES")
+                Spacer(Modifier.weight(1f))
+                Text("Ver resumen", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
+                Icon(Icons.Default.ChevronRight, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
             }
+            if (s == null || s.monthPlays == 0) {
+                Text("Pon algo y aquí se va armando tu mes", fontSize = 14.sp, color = Color.White.copy(alpha = 0.8f))
+            } else Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    val mins = rememberCountUp(s.monthSecs / 60, 1100)
+                    Text(if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min", style = Display.copy(fontSize = 30.sp, color = Color.White, letterSpacing = (-0.6).sp), maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${s.monthPlays} canciones", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                        if (s.streak > 0) {
+                            Text("  ·  ", fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f))
+                            Icon(Icons.Default.LocalFireDepartment, null, tint = Color(0xFFFFB347), modifier = Modifier.size(14.dp))
+                            Text(if (s.streak == 1) "1 día" else "${s.streak} días", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                        }
+                    }
+                    s.topArtist?.let { name ->
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CoverArt(s.topArtistCover, Modifier.size(26.dp).shadow(6.dp, CircleShape), size = 120, corner = 26.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("#1  $name", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (top.isNotEmpty()) AlbumFan(top.take(3), Modifier.width(118.dp).height(92.dp))
+            }
+        }
+    }
+}
+
+/** Tus discos más escuchados en abanico: el #1 al frente y los otros asomándose detrás. */
+@Composable
+private fun AlbumFan(items: List<ListenItem>, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.BottomEnd) {
+        items.indices.reversed().forEach { i ->
+            CoverArt(
+                items[i].cover,
+                Modifier.offset(x = (-24 * i).dp, y = (-4 * i).dp)
+                    .graphicsLayer { rotationZ = -8f * i; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+                    .size(76.dp).shadow(12.dp, RoundedCornerShape(10.dp)),
+                size = 200, corner = 10.dp,
+            )
         }
     }
 }
