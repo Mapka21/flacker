@@ -155,7 +155,7 @@ class DesktopGraph : AppGraph {
     private val offline = com.marco.audiopro.download.DesktopDownloads(System.getProperty("flacker.descargas")?.let(::File) ?: File(dataDir, "descargas"), http, api, settings, scope)
     override val downloads: com.marco.audiopro.download.OfflineStore? get() = offline.takeUnless { com.marco.audiopro.data.local.LocalMode.isOn(settings) }
     override val cache = null
-    override val versionName = "3.4"
+    override val versionName = "3.5"
     override val isDesktop = true
     /** Se actualiza sola desde GitHub (sólo la app instalada, no al correr desde Gradle). */
     override val updates = com.marco.audiopro.core.Updates(
